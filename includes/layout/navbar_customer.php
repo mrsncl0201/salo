@@ -142,18 +142,31 @@ $sidebarItems[] = ['href' => '/account/profile.php', 'pages' => ['profile.php'],
                                 </button>
                             </form>
                         <?php endif; ?>
-                        <a href="/account/notifications.php"
-                           class="nav-notif-link"
-                           aria-label="Notifications<?= $unreadNotifCount > 0 ? ' (' . $unreadNotifCount . ' unread)' : '' ?>"
-                           title="Notifications">
-                            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
-                                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
-                            </svg>
-                            <?php if ($unreadNotifCount > 0): ?>
-                                <span class="nav-notif-badge"><?= $unreadNotifCount > 99 ? '99+' : $unreadNotifCount ?></span>
-                            <?php endif; ?>
-                        </a>
+                        <div class="notif-menu-wrap" data-notif-menu data-csrf="<?= h(csrfToken()) ?>">
+                            <button type="button"
+                                    class="nav-notif-link"
+                                    aria-label="Notifications<?= $unreadNotifCount > 0 ? ' (' . $unreadNotifCount . ' unread)' : '' ?>"
+                                    aria-expanded="false"
+                                    aria-haspopup="dialog"
+                                    aria-controls="header-notif-dropdown"
+                                    title="Notifications"
+                                    data-notif-menu-toggle>
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                                    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                                </svg>
+                                <span class="nav-notif-badge" data-notif-badge<?= $unreadNotifCount > 0 ? '' : ' hidden' ?>><?= $unreadNotifCount > 99 ? '99+' : $unreadNotifCount ?></span>
+                            </button>
+                            <div class="notif-menu-dropdown" id="header-notif-dropdown" role="dialog" aria-label="Notifications" hidden data-notif-menu-dropdown>
+                                <div class="notif-menu-header">
+                                    <strong>Notifications</strong>
+                                    <button type="button" class="notif-mark-all-btn" data-notif-mark-all<?= $unreadNotifCount > 0 ? '' : ' hidden' ?>>Mark all read</button>
+                                </div>
+                                <div class="notif-menu-list" data-notif-list>
+                                    <p class="notif-menu-empty">Loading notifications...</p>
+                                </div>
+                            </div>
+                        </div>
                         <div class="account-menu-wrap" data-account-menu>
                             <button type="button"
                                     class="account-menu-trigger"
@@ -174,7 +187,6 @@ $sidebarItems[] = ['href' => '/account/profile.php', 'pages' => ['profile.php'],
                                     <span><?= h($navRoleLabel) ?></span>
                                 </div>
                                 <a href="/account/profile.php" role="menuitem">My Profile</a>
-                                <a href="/account/notifications.php" role="menuitem">Notifications<?= $unreadNotifCount > 0 ? ' (' . $unreadNotifCount . ')' : '' ?></a>
                                 <?php if ($navRole === 'customer'): ?>
                                     <a href="/customer/dashboard.php" role="menuitem">Planning Hub</a>
                                 <?php elseif ($navRole === 'provider'): ?>

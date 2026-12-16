@@ -27,6 +27,7 @@ $cardIsCancelled = $cardStatus === 'cancelled';
 $cardIsFull = $cardGoingCount >= $cardGuestCount;
 ?>
 <article class="event-card-v2" id="event-<?= $cardEventId ?>" data-event-card
+         data-card-href="<?= h($cardBasePath) ?>event-detail.php?id=<?= $cardEventId ?>"
          data-name="<?= h(strtolower((string) $cardEvent['event_name'])) ?>"
          data-status="<?= h($cardStatus) ?>"
          data-visibility="<?= h($cardVisibility) ?>">
@@ -101,27 +102,18 @@ $cardIsFull = $cardGoingCount >= $cardGuestCount;
             <?php endif; ?>
         </p>
 
-        <div class="event-card-divider"></div>
-
-        <div class="event-card-footer <?= $cardMode === 'discover' ? 'is-single' : '' ?>">
-            <?php if ($cardMode === 'owner'): ?>
-                <a class="btn btn-outline" href="<?= h($cardBasePath) ?>event-detail.php?id=<?= $cardEventId ?>">View</a>
-                <?php if (!$cardIsCancelled): ?>
-                    <a class="btn btn-primary" href="<?= h($cardBasePath) ?>events.php?edit_id=<?= $cardEventId ?>#event-details">Edit</a>
-                <?php else: ?>
-                    <button class="btn btn-primary" type="button" disabled>Edit</button>
-                <?php endif; ?>
-                <button class="btn btn-destructive" type="button" data-open-dialog="#delete-event-<?= $cardEventId ?>">Delete</button>
-            <?php else: ?>
-                <?php
-                $canQuickJoin = $cardVisibility === 'open'
-                    && $cardParticipantStatus === ''
-                    && $cardInviteStatus !== 'pending'
-                    && !$cardIsFull
-                    && !empty($_SESSION['user'])
-                    && ($_SESSION['user']['role'] ?? '') === 'customer';
-                ?>
-                <?php if ($canQuickJoin): ?>
+        <?php if ($cardMode !== 'owner'): ?>
+            <?php
+            $canQuickJoin = $cardVisibility === 'open'
+                && $cardParticipantStatus === ''
+                && $cardInviteStatus !== 'pending'
+                && !$cardIsFull
+                && !empty($_SESSION['user'])
+                && ($_SESSION['user']['role'] ?? '') === 'customer';
+            ?>
+            <?php if ($canQuickJoin): ?>
+                <div class="event-card-divider"></div>
+                <div class="event-card-footer is-single">
                     <form method="POST" action="<?= h($cardBasePath) ?>event-detail.php?id=<?= $cardEventId ?>" class="event-card-join-form">
                         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                         <input type="hidden" name="action" value="join_open">
@@ -130,34 +122,10 @@ $cardIsFull = $cardGoingCount >= $cardGuestCount;
                             <?= !empty($cardEvent['requires_approval']) ? 'Request to join' : 'Join event' ?>
                         </button>
                     </form>
-                <?php else: ?>
-                    <a class="btn btn-outline" href="<?= h($cardBasePath) ?>event-detail.php?id=<?= $cardEventId ?>">
-                        <?= $cardInviteStatus === 'pending' ? 'Respond' : 'View event' ?>
-                    </a>
-                <?php endif; ?>
+                </div>
             <?php endif; ?>
-        </div>
+        <?php endif; ?>
     </div>
-
-    <?php if ($cardMode === 'owner'):
-        require_once __DIR__ . '/confirm_modal.php';
-        $activeCnt = (int) ($cardActiveBookingCount ?? 0);
-        renderConfirmModal([
-            'id' => 'delete-event-' . $cardEventId,
-            'title' => 'Delete this event?',
-            'description' => $activeCnt > 0
-                ? 'This will cancel ' . $activeCnt . ' active service request' . ($activeCnt === 1 ? '' : 's') . ' and remove the event.'
-                : 'This will remove the event from your events list.',
-            'confirm_label' => 'Delete event',
-            'cancel_label' => 'Keep event',
-            'action' => $cardBasePath . 'event-actions.php',
-            'hidden_fields' => [
-                'csrf_token' => csrfToken(),
-                'action' => 'archive',
-                'event_id' => $cardEventId,
-            ],
-        ]);
-    endif; ?>
 </article>
 <?php
 unset($cardEvent, $cardMode, $cardServicesSummary, $cardActiveBookingCount, $cardBasePath);

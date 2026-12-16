@@ -335,7 +335,7 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                             $isSelected = in_array((int) $listing['listing_id'], $selectedListingIds, true);
                             $imagePath = categoryImagePath($listing['category_name'], $listing['image_path'], (int) $listing['listing_id']);
                         ?>
-                            <article class="listing-card service-card service-card--featured">
+                            <article class="listing-card service-card service-card--featured" data-card-href="service.php?id=<?= (int) $listing['listing_id'] ?><?= $selectedEvent ? '&amp;event_id=' . (int) $selectedEvent['event_id'] : '' ?><?= $replaceBookingId ? '&amp;replace_booking_id=' . (int) $replaceBookingId : '' ?><?= $returnToEditor ? '&amp;return_to_editor=1' : '' ?>">
                                 <?php if ($imagePath): ?>
                                     <img class="listing-image" src="<?= h($imagePath) ?>" alt="<?= h(categoryImageAlt($listing['category_name'])) ?>">
                                 <?php else: ?>
@@ -350,7 +350,6 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                                     <div class="listing-bottom">
                                         <span class="listing-price"><?= h(formatPrice($listing['price'], $listing['pricing_type'])) ?></span>
                                         <div class="service-card-actions">
-                                            <a class="btn btn-outline" href="service.php?id=<?= (int) $listing['listing_id'] ?><?= $selectedEvent ? '&event_id=' . (int) $selectedEvent['event_id'] : '' ?><?= $replaceBookingId ? '&replace_booking_id=' . (int) $replaceBookingId : '' ?><?= $returnToEditor ? '&return_to_editor=1' : '' ?>">View details</a>
                                             <?php if ($user && $user['role'] === 'customer'): ?>
                                                 <?php if ($isBooked): ?>
                                                     <span class="status-badge status-confirmed" aria-label="Already requested">Already requested</span>
@@ -360,16 +359,6 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                                                     <a class="btn btn-primary" href="book.php?listing_id=<?= (int) $listing['listing_id'] ?>&amp;event_id=<?= (int) $selectedEvent['event_id'] ?>">Request this service</a>
                                                     <?php if ($isSelected): ?>
                                                         <span class="status-badge status-pending" aria-label="Saved selection">Saved selection</span>
-                                                    <?php else: ?>
-                                                        <form method="POST" action="service-selection.php" data-service-add-form data-event-name="<?= h($selectedEvent['event_name']) ?>">
-                                                            <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
-                                                            <input type="hidden" name="action" value="add">
-                                                            <input type="hidden" name="event_id" value="<?= (int) $selectedEvent['event_id'] ?>">
-                                                            <input type="hidden" name="listing_id" value="<?= (int) $listing['listing_id'] ?>">
-                                                            <input type="hidden" name="return_page" value="services.php">
-                                                            <input type="hidden" name="return_query" value="<?= h($returnQuery) ?>">
-                                                            <button class="btn btn-outline" type="submit">Save selection</button>
-                                                        </form>
                                                     <?php endif; ?>
                                                 <?php else: ?>
                                                     <a class="btn btn-primary"
@@ -377,11 +366,6 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                                                        data-request-service
                                                        data-listing-id="<?= (int) $listing['listing_id'] ?>"
                                                        data-listing-name="<?= h($listing['listing_name']) ?>">Request this service</a>
-                                                    <button class="btn btn-outline"
-                                                            type="button"
-                                                            data-open-add-to-event
-                                                            data-listing-id="<?= (int) $listing['listing_id'] ?>"
-                                                            data-listing-name="<?= h($listing['listing_name']) ?>">Save selection</button>
                                                 <?php endif; ?>
                                             <?php elseif (!$user): ?>
                                                 <a class="btn btn-primary" href="../auth/login.html?next=<?= rawurlencode('/customer/book.php?listing_id=' . (int) $listing['listing_id']) ?>">Log in to request</a>
@@ -415,7 +399,7 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                         $isSelected = in_array((int) $listing['listing_id'], $selectedListingIds, true);
                         $isExtra = $index >= $showLimit;
                     ?>
-                        <article class="listing-card service-card"<?= $isExtra ? ' data-catalog-extra hidden' : '' ?>>
+                        <article class="listing-card service-card" data-card-href="service.php?id=<?= (int) $listing['listing_id'] ?><?= $selectedEvent ? '&amp;event_id=' . (int) $selectedEvent['event_id'] : '' ?><?= $replaceBookingId ? '&amp;replace_booking_id=' . (int) $replaceBookingId : '' ?><?= $returnToEditor ? '&amp;return_to_editor=1' : '' ?>"<?= $isExtra ? ' data-catalog-extra hidden' : '' ?>>
                             <?php $imagePath = categoryImagePath($listing['category_name'], $listing['image_path'], (int) $listing['listing_id']); ?>
                             <?php if ($imagePath): ?>
                                 <img class="listing-image" src="<?= h($imagePath) ?>" alt="<?= h(categoryImageAlt($listing['category_name'])) ?>">
@@ -431,7 +415,6 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                                 <div class="listing-bottom">
                                     <span class="listing-price"><?= h(formatPrice($listing['price'], $listing['pricing_type'])) ?></span>
                                     <div class="service-card-actions">
-                                        <a class="btn btn-outline" href="service.php?id=<?= (int) $listing['listing_id'] ?><?= $selectedEvent ? '&event_id=' . (int) $selectedEvent['event_id'] : '' ?><?= $replaceBookingId ? '&replace_booking_id=' . (int) $replaceBookingId : '' ?><?= $returnToEditor ? '&return_to_editor=1' : '' ?>">View details</a>
                                         <?php if ($user && $user['role'] === 'customer'): ?>
                                             <?php if ($isBooked): ?>
                                                 <span class="status-badge status-confirmed" aria-label="Already requested">Already requested</span>
@@ -441,16 +424,6 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                                                 <a class="btn btn-primary" href="book.php?listing_id=<?= (int) $listing['listing_id'] ?>&amp;event_id=<?= (int) $selectedEvent['event_id'] ?>">Request this service</a>
                                                 <?php if ($isSelected): ?>
                                                     <span class="status-badge status-pending" aria-label="Saved selection">Saved selection</span>
-                                                <?php else: ?>
-                                                    <form method="POST" action="service-selection.php" data-service-add-form data-event-name="<?= h($selectedEvent['event_name']) ?>">
-                                                        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
-                                                        <input type="hidden" name="action" value="add">
-                                                        <input type="hidden" name="event_id" value="<?= (int) $selectedEvent['event_id'] ?>">
-                                                        <input type="hidden" name="listing_id" value="<?= (int) $listing['listing_id'] ?>">
-                                                        <input type="hidden" name="return_page" value="services.php">
-                                                        <input type="hidden" name="return_query" value="<?= h($returnQuery) ?>">
-                                                        <button class="btn btn-outline" type="submit">Save selection</button>
-                                                    </form>
                                                 <?php endif; ?>
                                             <?php else: ?>
                                                 <a class="btn btn-primary"
@@ -458,11 +431,6 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                                                    data-request-service
                                                    data-listing-id="<?= (int) $listing['listing_id'] ?>"
                                                    data-listing-name="<?= h($listing['listing_name']) ?>">Request this service</a>
-                                                <button class="btn btn-outline"
-                                                        type="button"
-                                                        data-open-add-to-event
-                                                        data-listing-id="<?= (int) $listing['listing_id'] ?>"
-                                                        data-listing-name="<?= h($listing['listing_name']) ?>">Save selection</button>
                                             <?php endif; ?>
                                         <?php elseif (!$user): ?>
                                             <a class="btn btn-primary" href="../auth/login.html?next=<?= rawurlencode('/customer/book.php?listing_id=' . (int) $listing['listing_id']) ?>">Log in to request</a>

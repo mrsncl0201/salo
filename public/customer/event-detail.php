@@ -371,7 +371,6 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                         <p><?= h(date('F j, Y', strtotime($event['event_date']))) ?> · <?= h($event['event_location'] ?: 'Location not set') ?></p>
                         <?php if ($isOwner): ?>
                             <div class="event-page-actions">
-                                <a class="btn btn-outline" href="#about-event">View event</a>
                                 <?php if (in_array($event['event_status'], ['planning', 'booked'], true)): ?>
                                     <a class="btn btn-primary" href="events.php?edit_id=<?= (int) $event['event_id'] ?>#event-details">Edit event</a>
                                 <?php else: ?>

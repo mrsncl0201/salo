@@ -18,6 +18,8 @@ if (!function_exists('renderRequestServiceModal')) {
                 aria-labelledby="request-service-title"
                 data-request-service-modal
                 data-book-url="<?= h($config['book_url'] ?? '/customer/book.php') ?>"
+                data-save-url="<?= h($config['save_url'] ?? '/customer/service-selection.php') ?>"
+                data-csrf="<?= h(csrfToken()) ?>"
                 data-events-endpoint="<?= h($config['events_endpoint']) ?>"
                 data-plan-event-url="<?= h($config['plan_event_url']) ?>">
             <div class="confirm-dialog-inner">
@@ -44,7 +46,10 @@ if (!function_exists('renderRequestServiceModal')) {
                         <div class="add-modal-footer-link" data-request-modal-footer-link>
                             <a href="<?= h($config['plan_event_url']) ?>" class="view-link" data-request-modal-plan-link>Create an event</a>
                         </div>
-                        <button class="btn btn-primary" type="submit" disabled data-request-modal-submit>Continue to request</button>
+                        <div class="edit-service-footer-actions">
+                            <button class="btn btn-outline" type="button" disabled data-request-modal-save>Save selection</button>
+                            <button class="btn btn-primary" type="submit" disabled data-request-modal-submit>Continue to request</button>
+                        </div>
                     </div>
                 </form>
             </div>

@@ -1288,15 +1288,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const dirtyForms = [...document.querySelectorAll('form[data-dirty-form]')];
-    const formState = (form) => JSON.stringify([...form.elements].map((element) => {
-        if (element instanceof HTMLInputElement && ['checkbox', 'radio'].includes(element.type)) {
-            return [element.name, element.type, element.checked];
-        }
-        if (element instanceof HTMLSelectElement && element.multiple) {
-            return [element.name, [...element.selectedOptions].map((option) => option.value)];
-        }
-        return [element.name, element.value];
-    }));
+    const formState = (form) => JSON.stringify([...form.elements]
+        .filter((element) => Boolean(element.name))
+        .map((element) => {
+            if (element instanceof HTMLInputElement && ['checkbox', 'radio'].includes(element.type)) {
+                return [element.name, element.type, element.checked];
+            }
+            if (element instanceof HTMLSelectElement && element.multiple) {
+                return [element.name, [...element.selectedOptions].map((option) => option.value)];
+            }
+            return [element.name, element.value];
+        }));
     const initialFormStates = new Map(dirtyForms.map((form) => [form, formState(form)]));
     let formSubmitting = false;
 
@@ -1307,9 +1309,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     window.addEventListener('beforeunload', (event) => {
-        const hasUnsavedChanges = dirtyForms.some(
-            (form) => formState(form) !== initialFormStates.get(form)
-        );
+        const hasUnsavedChanges = dirtyForms.some((form) => {
+            if (form.closest('[hidden]') || form.offsetParent === null) {
+                return false;
+            }
+            return formState(form) !== initialFormStates.get(form);
+        });
         if (hasUnsavedChanges && !formSubmitting) {
             event.preventDefault();
             event.returnValue = '';
@@ -1949,6 +1954,209 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // Header notification dropdown menu (all signed-in roles)
+    const closeAllNotifMenus = (restoreFocus = false) => {
+        document.querySelectorAll('[data-notif-menu]').forEach((wrap) => {
+            const toggle = wrap.querySelector('[data-notif-menu-toggle]');
+            const dropdown = wrap.querySelector('[data-notif-menu-dropdown]');
+            const wasOpen = dropdown && !dropdown.hidden;
+            if (dropdown) dropdown.hidden = true;
+            if (toggle) toggle.setAttribute('aria-expanded', 'false');
+            if (restoreFocus && wasOpen && toggle instanceof HTMLElement) {
+                toggle.focus();
+            }
+        });
+    };
+
+    const updateNotifBadges = (wrap, unreadCount) => {
+        const badge = wrap.querySelector('[data-notif-badge]');
+        const toggle = wrap.querySelector('[data-notif-menu-toggle]');
+        const markAllBtn = wrap.querySelector('[data-notif-mark-all]');
+        const count = Number(unreadCount) || 0;
+        if (badge) {
+            badge.textContent = count > 99 ? '99+' : String(count);
+            badge.hidden = count <= 0;
+        }
+        if (toggle) {
+            toggle.setAttribute('aria-label', count > 0 ? `Notifications (${count} unread)` : 'Notifications');
+        }
+        if (markAllBtn) {
+            markAllBtn.hidden = count <= 0;
+        }
+    };
+
+    const postNotifAction = async (wrap, params, keepalive = false) => {
+        const csrf = wrap.getAttribute('data-csrf') || '';
+        const body = new URLSearchParams({ csrf_token: csrf, ...params });
+        const res = await fetch('/api/notifications.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: body.toString(),
+            keepalive,
+        });
+        if (!res.ok) {
+            return null;
+        }
+        return res.json();
+    };
+
+    const renderNotifList = (wrap, data) => {
+        const list = wrap.querySelector('[data-notif-list]');
+        if (!list) return;
+        updateNotifBadges(wrap, data.unread_count ?? 0);
+        const items = Array.isArray(data.notifications) ? data.notifications : [];
+        list.innerHTML = '';
+        if (items.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'notif-menu-empty';
+            empty.textContent = 'No notifications yet.';
+            list.appendChild(empty);
+            return;
+        }
+
+        items.forEach((item) => {
+            const row = document.createElement('div');
+            row.className = `notif-menu-item${item.is_read ? '' : ' is-unread'}`;
+
+            const dot = document.createElement('span');
+            dot.className = 'notif-dot';
+            dot.setAttribute('aria-hidden', 'true');
+
+            const body = document.createElement('div');
+            body.className = 'notif-menu-body';
+
+            const titleEl = document.createElement('div');
+            titleEl.className = 'notif-menu-title';
+            titleEl.textContent = item.title || 'Notification';
+
+            const msgEl = document.createElement('div');
+            msgEl.className = 'notif-menu-message';
+            msgEl.textContent = item.message || '';
+
+            if (item.link_url) {
+                const link = document.createElement('a');
+                link.className = 'notif-menu-link';
+                link.href = item.link_url;
+                link.append(titleEl, msgEl);
+                link.addEventListener('click', () => {
+                    if (!item.is_read) {
+                        postNotifAction(wrap, {
+                            action: 'mark_read',
+                            notification_id: String(item.notification_id),
+                        }, true).catch(() => {});
+                    }
+                });
+                body.appendChild(link);
+            } else {
+                body.append(titleEl, msgEl);
+            }
+
+            const meta = document.createElement('div');
+            meta.className = 'notif-menu-meta';
+
+            const timeEl = document.createElement('span');
+            timeEl.className = 'notif-menu-time';
+            timeEl.textContent = item.created_at_formatted || '';
+            meta.appendChild(timeEl);
+
+            if (!item.is_read) {
+                const readBtn = document.createElement('button');
+                readBtn.type = 'button';
+                readBtn.className = 'notif-item-read-btn';
+                readBtn.textContent = 'Mark read';
+                readBtn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    readBtn.disabled = true;
+                    try {
+                        const updated = await postNotifAction(wrap, {
+                            action: 'mark_read',
+                            notification_id: String(item.notification_id),
+                        });
+                        if (updated && updated.ok) {
+                            renderNotifList(wrap, updated);
+                        }
+                    } catch {
+                        readBtn.disabled = false;
+                    }
+                });
+                meta.appendChild(readBtn);
+            }
+
+            body.appendChild(meta);
+            row.append(dot, body);
+            list.appendChild(row);
+        });
+    };
+
+    const loadNotifList = async (wrap) => {
+        const list = wrap.querySelector('[data-notif-list]');
+        if (list && !list.querySelector('.notif-menu-item')) {
+            list.innerHTML = '<p class="notif-menu-empty">Loading notifications...</p>';
+        }
+        try {
+            const res = await fetch('/api/notifications.php', { credentials: 'same-origin' });
+            const data = await res.json();
+            if (data && data.ok) {
+                renderNotifList(wrap, data);
+            } else if (list) {
+                list.innerHTML = '<p class="notif-menu-empty">Could not load notifications.</p>';
+            }
+        } catch {
+            if (list) {
+                list.innerHTML = '<p class="notif-menu-empty">Could not load notifications.</p>';
+            }
+        }
+    };
+
+    document.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
+        const notifToggle = event.target.closest('[data-notif-menu-toggle]');
+        if (notifToggle) {
+            const wrap = notifToggle.closest('[data-notif-menu]');
+            const dropdown = wrap?.querySelector('[data-notif-menu-dropdown]');
+            if (!wrap || !dropdown) return;
+            const willOpen = dropdown.hidden;
+            closeAllAccountMenus(false);
+            closeAllNotifMenus(false);
+            dropdown.hidden = !willOpen;
+            notifToggle.setAttribute('aria-expanded', String(willOpen));
+            if (willOpen) {
+                loadNotifList(wrap);
+            }
+            return;
+        }
+        const markAllBtn = event.target.closest('[data-notif-mark-all]');
+        if (markAllBtn) {
+            const wrap = markAllBtn.closest('[data-notif-menu]');
+            if (!wrap) return;
+            markAllBtn.disabled = true;
+            postNotifAction(wrap, { action: 'mark_all_read' })
+                .then((updated) => {
+                    if (updated && updated.ok) {
+                        renderNotifList(wrap, updated);
+                    }
+                })
+                .finally(() => {
+                    markAllBtn.disabled = false;
+                });
+            return;
+        }
+        if (!event.target.closest('[data-notif-menu]')) {
+            closeAllNotifMenus(false);
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            const openNotif = document.querySelector('[data-notif-menu-dropdown]:not([hidden])');
+            if (openNotif) {
+                event.preventDefault();
+                closeAllNotifMenus(true);
+            }
+        }
+    });
+
     document.addEventListener('keydown', (event) => {
         const openDropdown = document.querySelector('[data-account-menu-dropdown]:not([hidden])');
         if (!openDropdown) return;
@@ -1987,6 +2195,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const listingInput = reqModal.querySelector('[data-request-modal-listing-id]');
         const listEl = reqModal.querySelector('[data-request-modal-list]');
         const emptyEl = reqModal.querySelector('[data-request-modal-empty]');
+        const saveEl = reqModal.querySelector('[data-request-modal-save]');
         const submitEl = reqModal.querySelector('[data-request-modal-submit]');
         const footerLinkEl = reqModal.querySelector('[data-request-modal-footer-link]');
         const planBtnEl = reqModal.querySelector('[data-request-modal-plan-btn]');
@@ -2013,6 +2222,10 @@ document.addEventListener('DOMContentLoaded', () => {
             listEl.hidden = !hasEvents;
             emptyEl.hidden = hasEvents;
             if (footerLinkEl) footerLinkEl.hidden = !hasEvents;
+            if (saveEl) {
+                saveEl.hidden = !hasEvents;
+                saveEl.disabled = true;
+            }
             submitEl.hidden = !hasEvents;
             submitEl.disabled = true;
 
@@ -2051,6 +2264,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         listEl?.addEventListener('change', () => {
             const chosen = listEl.querySelector('input[name="event_id"]:checked');
+            if (saveEl) saveEl.disabled = !chosen;
             if (submitEl) submitEl.disabled = !chosen;
         });
 
@@ -2069,6 +2283,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 listEl.hidden = false;
             }
             if (emptyEl) emptyEl.hidden = true;
+            if (saveEl) {
+                saveEl.hidden = false;
+                saveEl.disabled = true;
+                saveEl.textContent = 'Save selection';
+            }
             if (submitEl) {
                 submitEl.hidden = false;
                 submitEl.disabled = true;
@@ -2099,6 +2318,58 @@ document.addEventListener('DOMContentLoaded', () => {
             if (trigger instanceof HTMLElement) {
                 event.preventDefault();
                 openModal(trigger);
+            }
+        });
+
+        saveEl?.addEventListener('click', async () => {
+            const chosen = listEl?.querySelector('input[name="event_id"]:checked');
+            if (!(chosen instanceof HTMLInputElement)) {
+                setError('Please select an event first.');
+                return;
+            }
+            const listingId = listingInput?.value || '';
+            const csrfToken = reqModal.dataset.csrf || '';
+            const saveUrl = reqModal.dataset.saveUrl || '/customer/service-selection.php';
+            const origText = saveEl.textContent;
+            saveEl.disabled = true;
+            saveEl.textContent = 'Saving...';
+            setError('');
+
+            try {
+                const body = new URLSearchParams({
+                    csrf_token: csrfToken,
+                    action: 'add',
+                    event_id: chosen.value,
+                    listing_id: listingId,
+                    return_page: 'services.php',
+                });
+                const resp = await fetch(saveUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                        Accept: 'application/json',
+                        'X-Requested-With': 'fetch',
+                    },
+                    body: body.toString(),
+                });
+                const payload = await resp.json();
+                if (!resp.ok || !payload.ok) {
+                    setError(payload.message || 'Could not save this selection.');
+                    saveEl.disabled = false;
+                    saveEl.textContent = origText;
+                    return;
+                }
+                reqModal.close();
+                showServiceFeedback(
+                    payload.message || 'Service saved to your event.',
+                    'success',
+                    payload.view_event_href || ''
+                );
+            } catch {
+                setError('Could not save this selection. Please try again.');
+                saveEl.disabled = false;
+                saveEl.textContent = origText;
             }
         });
 
@@ -2193,6 +2464,20 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     window.initSaloAppSidebar = initAppSidebar;
     initAppSidebar();
+
+    // Clickable event & service cards: clicking the card navigates straight to its detail page
+    document.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+        if (event.target.closest('a, button, input, select, textarea, label, form, dialog')) {
+            return;
+        }
+        const card = event.target.closest('[data-card-href]');
+        if (card instanceof HTMLElement && card.dataset.cardHref) {
+            window.location.href = card.dataset.cardHref;
+        }
+    });
 
     const initializedPickers = new WeakSet();
     const closeAllSaloPickers = (exceptWrap = null) => {

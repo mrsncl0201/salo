@@ -12,13 +12,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const actionHtml = includeAddToEvent
             ? `<div class="service-card-actions">
-                    <a href="/customer/service.php?id=${listing.listing_id}" class="btn btn-outline">View details</a>
                     <a href="/customer/book.php?listing_id=${listing.listing_id}" class="btn btn-primary" data-request-service data-listing-id="${listing.listing_id}" data-listing-name="${esc(listing.listing_name)}">Request this service</a>
                </div>`
             : `<a href="/customer/service.php?id=${listing.listing_id}" class="view-link">View Details →</a>`;
 
         return `
-            <article class="listing-card">
+            <article class="listing-card" data-card-href="/customer/service.php?id=${listing.listing_id}">
                 ${imgHtml}
                 <div class="listing-info">
                     <div class="listing-category">${esc(listing.category_name)}</div>
@@ -136,16 +135,31 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <a href="${esc(homeTarget)}" class="logo">Salo<span>.</span></a>
                         <div class="nav-buttons customer-nav-actions">
                             ${topbarSwitchHtml}
-                            <a href="/account/notifications.php"
-                               class="nav-notif-link"
-                               aria-label="Notifications${unreadNotifications > 0 ? ` (${unreadNotifications} unread)` : ''}"
-                               title="Notifications">
-                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
-                                    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
-                                </svg>
-                                ${unreadNotifications > 0 ? `<span class="nav-notif-badge">${unreadNotifications > 99 ? '99+' : unreadNotifications}</span>` : ''}
-                            </a>
+                            <div class="notif-menu-wrap" data-notif-menu data-csrf="${esc(csrfToken || '')}">
+                                <button type="button"
+                                        class="nav-notif-link"
+                                        aria-label="Notifications${unreadNotifications > 0 ? ` (${unreadNotifications} unread)` : ''}"
+                                        aria-expanded="false"
+                                        aria-haspopup="dialog"
+                                        aria-controls="header-notif-dropdown"
+                                        title="Notifications"
+                                        data-notif-menu-toggle>
+                                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                                        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                                    </svg>
+                                    <span class="nav-notif-badge" data-notif-badge${unreadNotifications > 0 ? '' : ' hidden'}>${unreadNotifications > 99 ? '99+' : unreadNotifications}</span>
+                                </button>
+                                <div class="notif-menu-dropdown" id="header-notif-dropdown" role="dialog" aria-label="Notifications" hidden data-notif-menu-dropdown>
+                                    <div class="notif-menu-header">
+                                        <strong>Notifications</strong>
+                                        <button type="button" class="notif-mark-all-btn" data-notif-mark-all${unreadNotifications > 0 ? '' : ' hidden'}>Mark all read</button>
+                                    </div>
+                                    <div class="notif-menu-list" data-notif-list>
+                                        <p class="notif-menu-empty">Loading notifications...</p>
+                                    </div>
+                                </div>
+                            </div>
                             <div class="account-menu-wrap" data-account-menu>
                                 <button type="button"
                                         class="account-menu-trigger"
@@ -166,7 +180,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                                         <span>${esc(roleLabel)}</span>
                                     </div>
                                     <a href="/account/profile.php" role="menuitem">My Profile</a>
-                                    <a href="/account/notifications.php" role="menuitem">Notifications${unreadNotifications > 0 ? ` (${unreadNotifications})` : ''}</a>
                                     ${roleMenuLink}
                                     ${dropdownSwitchHtml}
                                 </div>
@@ -222,7 +235,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     const renderOwnerEventCard = (ev) => `
-        <article class="event-card-v2">
+        <article class="event-card-v2" data-card-href="/customer/event-detail.php?id=${ev.event_id}">
             ${ev.image_path ? `<div class="event-card-media"><img src="${esc(ev.image_path)}" alt="${esc(ev.image_alt)}" loading="lazy"></div>` : ''}
             <div class="event-card-body">
                 <div class="event-card-top">
@@ -237,11 +250,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <li class="is-muted"><span>${esc(ev.event_location)}</span></li>
                 </ul>
                 <p class="event-card-summary">${esc(ev.services_summary)}</p>
-                <div class="event-card-divider"></div>
-                <div class="event-card-footer is-two">
-                    <a class="btn btn-outline" href="/customer/event-detail.php?id=${ev.event_id}">View</a>
-                    <a class="btn btn-primary" href="/customer/services.php?event_id=${ev.event_id}">Add services</a>
-                </div>
             </div>
         </article>
     `;
@@ -256,7 +264,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     : '';
 
         return `
-            <article class="event-card-v2">
+            <article class="event-card-v2" data-card-href="/customer/event-detail.php?id=${ev.event_id}">
                 ${ev.image_path ? `<div class="event-card-media"><img src="${esc(ev.image_path)}" alt="${esc(ev.image_alt)}" loading="lazy"></div>` : ''}
                 <div class="event-card-body">
                     <div class="event-card-top">
@@ -269,10 +277,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <li class="is-muted"><span>${esc(ev.event_location)}</span></li>
                     </ul>
                     <p class="event-card-summary">Hosted by ${esc(ev.host_name)} · ${ev.going_count}/${ev.guest_count} going</p>
-                    <div class="event-card-divider"></div>
-                    <div class="event-card-footer is-single">
-                        <a class="btn btn-primary" href="/customer/event-detail.php?id=${ev.event_id}">View event</a>
-                    </div>
                 </div>
             </article>
         `;
@@ -419,6 +423,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                             aria-labelledby="request-service-title"
                             data-request-service-modal
                             data-book-url="/customer/book.php"
+                            data-save-url="/customer/service-selection.php"
+                            data-csrf="${esc(data.csrf_token || '')}"
                             data-events-endpoint="/customer/available-events.php"
                             data-plan-event-url="/customer/events.php#create-event">
                         <div class="confirm-dialog-inner">
@@ -441,7 +447,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                                     <div class="add-modal-footer-link" data-request-modal-footer-link>
                                         <a href="/customer/events.php#create-event" class="view-link" data-request-modal-plan-link>Create an event</a>
                                     </div>
-                                    <button class="btn btn-primary" type="submit" disabled data-request-modal-submit>Continue to request</button>
+                                    <div class="edit-service-footer-actions">
+                                        <button class="btn btn-outline" type="button" disabled data-request-modal-save>Save selection</button>
+                                        <button class="btn btn-primary" type="submit" disabled data-request-modal-submit>Continue to request</button>
+                                    </div>
                                 </div>
                             </form>
                         </div>
