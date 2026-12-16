@@ -122,6 +122,51 @@ function roleHome(string $role): string
     };
 }
 
+function getActualRole(?array $user = null): string
+{
+    $user ??= $_SESSION['user'] ?? null;
+    if (!is_array($user)) {
+        return '';
+    }
+
+    return (string) ($user['actual_role'] ?? $user['role'] ?? '');
+}
+
+function canSwitchToRegularView(?array $user = null): bool
+{
+    return in_array(getActualRole($user), ['provider', 'admin'], true);
+}
+
+function isViewingAsRegular(?array $user = null): bool
+{
+    $user ??= $_SESSION['user'] ?? null;
+    if (!is_array($user)) {
+        return false;
+    }
+
+    return canSwitchToRegularView($user) && (($user['role'] ?? '') === 'customer');
+}
+
+function switchUserView(string $targetView): string
+{
+    $user = requireAuth();
+    $actualRole = getActualRole($user);
+
+    if (!canSwitchToRegularView($user)) {
+        throw new RuntimeException('Only providers and administrators can switch views.');
+    }
+
+    if ($targetView === 'customer') {
+        $_SESSION['user']['view_role'] = 'customer';
+        $_SESSION['user']['role'] = 'customer';
+        return '/index.html';
+    }
+
+    unset($_SESSION['user']['view_role']);
+    $_SESSION['user']['role'] = $actualRole;
+    return roleHome($actualRole);
+}
+
 function requireAuth(): array
 {
     if (empty($_SESSION['user']['user_id'])) {
@@ -173,7 +218,16 @@ function requireAuth(): array
         }
     }
 
-    $_SESSION['user']['role'] = $account['role'];
+    $_SESSION['user']['actual_role'] = $account['role'];
+    if (
+        in_array($account['role'], ['provider', 'admin'], true)
+        && ($_SESSION['user']['view_role'] ?? null) === 'customer'
+    ) {
+        $_SESSION['user']['role'] = 'customer';
+    } else {
+        unset($_SESSION['user']['view_role']);
+        $_SESSION['user']['role'] = $account['role'];
+    }
     $_SESSION['user']['email'] = $account['email'];
     $_SESSION['user']['first_name'] = $account['first_name'];
     $_SESSION['user']['last_name'] = $account['last_name'];

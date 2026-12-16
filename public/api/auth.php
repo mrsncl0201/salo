@@ -27,7 +27,10 @@ if ($action === 'session') {
             'last_name' => $user['last_name'],
             'email' => $user['email'],
             'role' => $user['role'],
+            'actual_role' => getActualRole($user),
             'admin_level' => $user['admin_level'] ?? null,
+            'can_switch_view' => canSwitchToRegularView($user),
+            'is_regular_view' => isViewingAsRegular($user),
         ] : null,
         'redirect' => $user ? roleHome($user['role']) : null,
         'csrf_token' => csrfToken(),
@@ -112,6 +115,8 @@ if ($action === 'login') {
             'first_name' => $account['first_name'],
             'last_name' => $account['last_name'],
             'role' => $account['role'],
+            'actual_role' => $account['role'],
+            'is_first_time' => false,
         ];
 
         $target = $account['role'] === 'customer' && $nextPath !== ''
@@ -235,6 +240,8 @@ if ($action === 'register') {
                 'first_name' => $firstName,
                 'last_name' => $lastName,
                 'role' => $role,
+                'actual_role' => $role,
+                'is_first_time' => true,
             ];
 
             if ($role === 'provider') {
@@ -277,6 +284,30 @@ if ($action === 'register') {
             ? 'An account with this email already exists.'
             : 'We could not create your account right now. Please try again later.';
         jsonResponse(['ok' => false, 'message' => $msg], 400);
+    }
+}
+
+if ($action === 'switch_view') {
+    if (empty($_SESSION['user']['user_id'])) {
+        jsonResponse(['ok' => false, 'message' => 'Please sign in to continue.'], 401);
+    }
+
+    $targetView = trim((string) ($_POST['target_view'] ?? ''));
+    if (!in_array($targetView, ['customer', 'default'], true)) {
+        jsonResponse(['ok' => false, 'message' => 'Invalid view selection.'], 422);
+    }
+
+    try {
+        $redirect = switchUserView($targetView);
+        jsonResponse([
+            'ok' => true,
+            'redirect' => $redirect,
+            'role' => $_SESSION['user']['role'],
+            'actual_role' => getActualRole(),
+            'is_regular_view' => isViewingAsRegular(),
+        ]);
+    } catch (RuntimeException $e) {
+        jsonResponse(['ok' => false, 'message' => $e->getMessage()], 403);
     }
 }
 

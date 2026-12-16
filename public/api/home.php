@@ -89,7 +89,11 @@ echo json_encode([
         'last_name' => $currentUser['last_name'],
         'email' => $currentUser['email'],
         'role' => $currentUser['role'],
+        'actual_role' => getActualRole($currentUser),
         'admin_level' => $currentUser['admin_level'] ?? null,
+        'can_switch_view' => canSwitchToRegularView($currentUser),
+        'is_regular_view' => isViewingAsRegular($currentUser),
+        'is_first_time' => !empty($currentUser['is_first_time']),
     ] : null,
     'is_logged_in_customer' => $data['isLoggedInCustomer'],
     'customer_stats' => $data['customerStats'] ? [

@@ -1,14 +1,18 @@
 <?php
-$profileHomeLabel = match ($profile['role']) {
+$activeViewRole = (string) ($_SESSION['user']['role'] ?? $profile['role']);
+$profileHomeLabel = match ($activeViewRole) {
     'admin' => 'Dashboard',
     'provider' => 'Provider Portal',
     default => 'Home',
 };
-$profileHomeHref = roleHome($profile['role']);
-$profileIsAdmin = $profile['role'] === 'admin';
-$profileRoleLabel = ($profileIsAdmin && (($_SESSION['user']['admin_level'] ?? '') === 'superadmin'))
+$profileHomeHref = roleHome($activeViewRole);
+$profileIsAdmin = $activeViewRole === 'admin';
+$profileActualIsAdmin = $profile['role'] === 'admin';
+$profileRoleLabel = ($profileActualIsAdmin && (($_SESSION['user']['admin_level'] ?? '') === 'superadmin'))
     ? 'Superadmin'
     : ucfirst($profile['role']);
+$profileCanSwitchView = canSwitchToRegularView();
+$profileIsRegularView = isViewingAsRegular();
 ?>
 <main class="dashboard-page">
     <div class="container page-stack<?= $profileIsAdmin ? ' admin-main' : '' ?>">
@@ -64,7 +68,18 @@ $profileRoleLabel = ($profileIsAdmin && (($_SESSION['user']['admin_level'] ?? ''
         <section class="panel profile-session-panel">
             <div class="panel-header">
                 <h3>Session</h3>
-                <a href="/auth/logout.php" class="btn btn-outline">Log Out</a>
+                <div class="profile-session-actions">
+                    <?php if ($profileCanSwitchView): ?>
+                        <form method="POST" action="/account/switch-view.php" class="view-switch-inline-form">
+                            <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                            <input type="hidden" name="target_view" value="<?= $profileIsRegularView ? 'default' : 'customer' ?>">
+                            <button type="submit" class="btn btn-outline">
+                                <?= $profileIsRegularView ? 'Back to ' . h($profileRoleLabel) . ' View' : 'Switch to Regular View' ?>
+                            </button>
+                        </form>
+                    <?php endif; ?>
+                    <a href="/auth/logout.php" class="btn btn-outline">Log Out</a>
+                </div>
             </div>
         </section>
     </div>

@@ -34,7 +34,8 @@
 .auth-header h1 {
     font-family: var(--font-heading);
     font-size: clamp(32px, 4vw, 44px);
-    font-weight: 500;
+    font-weight: 400;
+    font-synthesis: none;
     line-height: 1.15;
     margin-bottom: 8px;
     letter-spacing: -0.01em;
@@ -814,7 +815,8 @@
     margin: 0;
     font-family: var(--font-heading);
     font-size: clamp(28px, 3vw, 32px);
-    font-weight: 500;
+    font-weight: 400;
+    font-synthesis: none;
     line-height: 1.2;
     letter-spacing: -0.01em;
     text-wrap: balance;
@@ -2394,7 +2396,8 @@ h4,
 .dashboard-main .dashboard-hero h2,
 .admin-main > .dashboard-hero h2 {
     font-family: var(--font-heading);
-    font-weight: 500;
+    font-weight: 400;
+    font-synthesis: none;
     letter-spacing: -0.01em;
     line-height: 1.2;
 }
@@ -2485,7 +2488,8 @@ button,
 .event-title-inline-input {
     font-family: var(--font-heading);
     font-size: clamp(24px, 3.2vw, 34px);
-    font-weight: 600;
+    font-weight: 400;
+    font-synthesis: none;
     line-height: 1.15;
     color: var(--text);
     background: #fffaf7;
@@ -3012,6 +3016,73 @@ dialog.add-to-event-dialog {
     background: rgba(120, 60, 73, 0.08);
     color: var(--wine-dark);
     outline: none;
+}
+
+.account-menu-divider {
+    height: 1px;
+    margin: 4px 6px;
+    background: rgba(120, 60, 73, 0.12);
+}
+
+.account-menu-switch-form {
+    margin: 0;
+}
+
+.account-menu-action {
+    display: block;
+    width: 100%;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--wine-dark);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.account-menu-action:hover,
+.account-menu-action:focus-visible {
+    background: rgba(120, 60, 73, 0.08);
+    outline: none;
+}
+
+.view-switch-inline-form {
+    margin: 0;
+    display: inline-flex;
+}
+
+.view-switch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border: 1px solid rgba(120, 60, 73, 0.28);
+    border-radius: 999px;
+    background: rgba(120, 60, 73, 0.08);
+    color: var(--wine-dark);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.view-switch-pill:hover,
+.view-switch-pill:focus-visible {
+    background: rgba(120, 60, 73, 0.14);
+    border-color: var(--wine);
+    outline: none;
+}
+
+.profile-session-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
 }
 
 /* LOGGED-IN ROLE OVERVIEW BAND */

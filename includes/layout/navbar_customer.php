@@ -8,7 +8,17 @@ if ($navPage === '') {
 $navIsLoggedIn = $navRole !== '';
 $navHome = $navIsLoggedIn ? roleHome($navRole) : '/index.html';
 $navIsSuperadmin = $navRole === 'admin' && ($navUser['admin_level'] ?? '') === 'superadmin';
-$navRoleLabel = $navIsSuperadmin ? 'Superadmin' : ucfirst($navRole);
+$navActualRole = getActualRole($navUser);
+$navActualRoleLabel = $navActualRole === 'admin'
+    ? (($navUser['admin_level'] ?? '') === 'superadmin' ? 'Superadmin' : 'Admin')
+    : ucfirst($navActualRole);
+$navCanSwitchView = canSwitchToRegularView($navUser);
+$navIsRegularView = isViewingAsRegular($navUser);
+$navRoleLabel = $navIsRegularView
+    ? 'Regular View (' . $navActualRoleLabel . ')'
+    : ($navIsSuperadmin ? 'Superadmin' : ucfirst($navRole));
+$navSwitchTarget = $navIsRegularView ? 'default' : 'customer';
+$navSwitchLabel = $navIsRegularView ? 'Back to ' . $navActualRoleLabel . ' View' : 'Switch to Regular View';
 $navFullName = trim(($navUser['first_name'] ?? '') . ' ' . ($navUser['last_name'] ?? ''));
 
 $unreadNotifCount = 0;
@@ -122,6 +132,16 @@ $sidebarItems[] = ['href' => '/account/profile.php', 'pages' => ['profile.php'],
                     </button>
                     <a href="<?= h($navHome) ?>" class="logo"><?= renderBrandWordmark() ?></a>
                     <div class="nav-buttons customer-nav-actions">
+                        <?php if ($navIsRegularView): ?>
+                            <form method="POST" action="/account/switch-view.php" class="view-switch-inline-form">
+                                <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                                <input type="hidden" name="target_view" value="default">
+                                <button type="submit" class="view-switch-pill" title="Return to <?= h($navActualRoleLabel) ?> view">
+                                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+                                    <span><?= h($navActualRoleLabel) ?> View</span>
+                                </button>
+                            </form>
+                        <?php endif; ?>
                         <a href="/account/notifications.php"
                            class="nav-notif-link"
                            aria-label="Notifications<?= $unreadNotifCount > 0 ? ' (' . $unreadNotifCount . ' unread)' : '' ?>"
@@ -161,6 +181,14 @@ $sidebarItems[] = ['href' => '/account/profile.php', 'pages' => ['profile.php'],
                                     <a href="/provider/provider.php" role="menuitem">Provider Portal</a>
                                 <?php elseif ($navRole === 'admin'): ?>
                                     <a href="/admin/admin.php" role="menuitem">Dashboard</a>
+                                <?php endif; ?>
+                                <?php if ($navCanSwitchView): ?>
+                                    <div class="account-menu-divider" role="separator"></div>
+                                    <form method="POST" action="/account/switch-view.php" class="account-menu-switch-form">
+                                        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                                        <input type="hidden" name="target_view" value="<?= h($navSwitchTarget) ?>">
+                                        <button type="submit" class="account-menu-action" role="menuitem"><?= h($navSwitchLabel) ?></button>
+                                    </form>
                                 <?php endif; ?>
                             </div>
                         </div>

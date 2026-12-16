@@ -1050,7 +1050,8 @@ main,
 .section-heading h2,
 .editorial-band-header h2 {
     font-family: var(--font-heading);
-    font-weight: 600;
+    font-weight: 400;
+    font-synthesis: none;
     line-height: 1.12;
     letter-spacing: -0.02em;
 }
@@ -1155,7 +1156,8 @@ textarea {
 .editorial-band-header h2 {
     font-family: var(--font-heading);
     font-size: clamp(1.65rem, 2.8vw, 2.2rem);
-    font-weight: 500;
+    font-weight: 400;
+    font-synthesis: none;
     line-height: 1.15;
     letter-spacing: -0.02em;
     color: var(--text);
@@ -1220,7 +1222,8 @@ textarea {
 .discovery-section-head h3 {
     font-family: var(--font-heading);
     font-size: clamp(1.35rem, 2.2vw, 1.7rem);
-    font-weight: 500;
+    font-weight: 400;
+    font-synthesis: none;
     letter-spacing: -0.015em;
 }
 
@@ -1320,7 +1323,8 @@ textarea {
 .discovery-catalog-bar h3 {
     font-family: var(--font-heading);
     font-size: clamp(1.25rem, 2vw, 1.55rem);
-    font-weight: 500;
+    font-weight: 400;
+    font-synthesis: none;
     margin-bottom: 2px;
 }
 

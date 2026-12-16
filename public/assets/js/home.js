@@ -40,14 +40,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
     };
 
-    const renderLoggedHeader = (user, unreadNotifications = 0, adminSummary = null) => {
+    const renderLoggedHeader = (user, unreadNotifications = 0, adminSummary = null, csrfToken = '') => {
         const headerSlot = document.querySelector('#site-header-slot');
         if (!headerSlot) return;
 
         const isAdmin = user.role === 'admin';
         const isSuperadmin = isAdmin && user.admin_level === 'superadmin';
         const isProvider = user.role === 'provider';
-        const roleLabel = isSuperadmin ? 'Superadmin' : user.role.charAt(0).toUpperCase() + user.role.slice(1);
+        const actualRole = user.actual_role || user.role;
+        const actualRoleLabel = actualRole === 'admin'
+            ? (user.admin_level === 'superadmin' ? 'Superadmin' : 'Admin')
+            : actualRole.charAt(0).toUpperCase() + actualRole.slice(1);
+        const canSwitchView = Boolean(user.can_switch_view);
+        const isRegularView = Boolean(user.is_regular_view);
+        const roleLabel = isRegularView
+            ? `Regular View (${actualRoleLabel})`
+            : (isSuperadmin ? 'Superadmin' : user.role.charAt(0).toUpperCase() + user.role.slice(1));
         const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim();
         const homeTarget = isAdmin ? '/admin/admin.php' : '/index.html';
 
@@ -94,6 +102,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ? '<a href="/provider/provider.php" role="menuitem">Provider Portal</a>'
                 : '<a href="/customer/dashboard.php" role="menuitem">Planning Hub</a>';
 
+        const switchTarget = isRegularView ? 'default' : 'customer';
+        const switchLabel = isRegularView ? `Back to ${actualRoleLabel} View` : 'Switch to Regular View';
+        const topbarSwitchHtml = isRegularView
+            ? `<form method="POST" action="/account/switch-view.php" class="view-switch-inline-form">
+                   <input type="hidden" name="csrf_token" value="${esc(csrfToken)}">
+                   <input type="hidden" name="target_view" value="default">
+                   <button type="submit" class="view-switch-pill" title="Return to ${esc(actualRoleLabel)} view">
+                       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+                       <span>${esc(actualRoleLabel)} View</span>
+                   </button>
+               </form>`
+            : '';
+        const dropdownSwitchHtml = canSwitchView
+            ? `<div class="account-menu-divider" role="separator"></div>
+               <form method="POST" action="/account/switch-view.php" class="account-menu-switch-form">
+                   <input type="hidden" name="csrf_token" value="${esc(csrfToken)}">
+                   <input type="hidden" name="target_view" value="${switchTarget}">
+                   <button type="submit" class="account-menu-action" role="menuitem">${esc(switchLabel)}</button>
+               </form>`
+            : '';
+
         const topbarHtml = `
             <header class="app-topbar">
                 <div class="container">
@@ -106,6 +135,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         </button>
                         <a href="${esc(homeTarget)}" class="logo">Salo<span>.</span></a>
                         <div class="nav-buttons customer-nav-actions">
+                            ${topbarSwitchHtml}
                             <a href="/account/notifications.php"
                                class="nav-notif-link"
                                aria-label="Notifications${unreadNotifications > 0 ? ` (${unreadNotifications} unread)` : ''}"
@@ -138,6 +168,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                     <a href="/account/profile.php" role="menuitem">My Profile</a>
                                     <a href="/account/notifications.php" role="menuitem">Notifications${unreadNotifications > 0 ? ` (${unreadNotifications})` : ''}</a>
                                     ${roleMenuLink}
+                                    ${dropdownSwitchHtml}
                                 </div>
                             </div>
                         </div>
@@ -253,7 +284,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!data.ok) return;
 
         if (data.user) {
-            renderLoggedHeader(data.user, Number(data.unread_notifications) || 0, data.admin_summary || null);
+            renderLoggedHeader(data.user, Number(data.unread_notifications) || 0, data.admin_summary || null, data.csrf_token || '');
 
             const footerAccount = document.querySelector('#footer-account-links');
             const footerExplore = document.querySelector('#footer-explore-links');
@@ -316,7 +347,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <div class="container page-stack">
                             <div class="dashboard-hero customer-home-overview">
                                 <div>
-                                    <h1>Welcome back, ${esc(data.user.first_name || 'there')}</h1>
+                                    <h1>${data.user.is_first_time ? 'Welcome' : 'Welcome back'}, ${esc(data.user.first_name || 'there')}</h1>
                                     ${heroSummaryHtml}
                                 </div>
                                 <div class="hero-buttons">
@@ -468,7 +499,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <div class="container page-stack">
                             <div class="dashboard-hero">
                                 <div>
-                                    <p class="logged-hero-greeting">Welcome back, ${esc(data.user.first_name || 'Provider')}</p>
+                                    <p class="logged-hero-greeting">${data.user.is_first_time ? 'Welcome' : 'Welcome back'}, ${esc(data.user.first_name || 'Provider')}</p>
                                     <h1>${esc(summary.business_name)}</h1>
                                     ${statusText ? `<p class="logged-hero-summary">${esc(statusText)}</p>` : ''}
                                 </div>
@@ -520,7 +551,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <div class="container page-stack">
                             <div class="dashboard-hero">
                                 <div>
-                                    <h1>Welcome back, ${esc(data.user.first_name || 'Admin')}</h1>
+                                    <h1>${data.user.is_first_time ? 'Welcome' : 'Welcome back'}, ${esc(data.user.first_name || 'Admin')}</h1>
                                 </div>
                                 <div class="hero-buttons">
                                     <a href="/admin/admin.php" class="btn btn-primary">Open Admin Dashboard →</a>
