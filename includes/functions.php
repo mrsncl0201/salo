@@ -514,8 +514,11 @@ function bookingStatusClass(string $status): string
 function paymentStatusLabel(string $status): string
 {
     return match ($status) {
+        'cash_due' => 'Due at meetup',
+        'proof_submitted' => 'Proof submitted (awaiting review)',
         'pending' => 'Pending',
         'paid' => 'Paid',
+        'rejected' => 'Proof rejected',
         'failed' => 'Failed',
         'refunded' => 'Refunded',
         default => ucfirst($status),
@@ -526,11 +529,122 @@ function paymentStatusClass(string $status): string
 {
     return match ($status) {
         'paid' => 'confirmed',
-        'pending' => 'pending',
-        'failed' => 'cancelled',
+        'cash_due', 'proof_submitted', 'pending' => 'pending',
+        'rejected', 'failed' => 'cancelled',
         'refunded' => 'inactive',
         default => 'inactive',
     };
+}
+
+function paymentMethodLabel(?string $method): string
+{
+    return match ($method) {
+        'Cash on Meetup', 'Cash' => 'Cash on meetup',
+        'GCash' => 'GCash (manual verification)',
+        null, '' => '—',
+        default => $method,
+    };
+}
+
+function paymentProofStorageDir(): string
+{
+    return dirname(__DIR__) . '/storage/uploads/payment_proofs';
+}
+
+/**
+ * Validate and store an uploaded GCash payment proof screenshot outside public/.
+ *
+ * @param array<string, mixed> $file
+ * @return array{ok: bool, filename?: string, error?: string}
+ */
+function storePaymentProofUpload(array $file, int $bookingId): array
+{
+    $errorCode = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($errorCode === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => false, 'error' => 'Please upload a screenshot of your GCash payment receipt.'];
+    }
+    if ($errorCode === UPLOAD_ERR_INI_SIZE || $errorCode === UPLOAD_ERR_FORM_SIZE) {
+        return ['ok' => false, 'error' => 'The proof screenshot exceeds the maximum allowed size (5 MB).'];
+    }
+    if ($errorCode !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'error' => 'The proof screenshot could not be uploaded. Please try again.'];
+    }
+
+    $tmpPath = (string) ($file['tmp_name'] ?? '');
+    if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
+        return ['ok' => false, 'error' => 'Invalid file upload.'];
+    }
+
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0 || $size > 5 * 1024 * 1024) {
+        return ['ok' => false, 'error' => 'Proof screenshot must be between 1 byte and 5 MB.'];
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $finfo->file($tmpPath);
+    $allowedMimes = [
+        'image/jpeg' => ['ext' => 'jpg', 'type' => IMAGETYPE_JPEG],
+        'image/png' => ['ext' => 'png', 'type' => IMAGETYPE_PNG],
+        'image/webp' => ['ext' => 'webp', 'type' => IMAGETYPE_WEBP],
+    ];
+    if (!is_string($mime) || !isset($allowedMimes[$mime])) {
+        return ['ok' => false, 'error' => 'Only JPG, PNG, or WebP screenshots are allowed.'];
+    }
+
+    $imageInfo = @getimagesize($tmpPath);
+    if (!$imageInfo || (int) ($imageInfo[2] ?? 0) !== $allowedMimes[$mime]['type']) {
+        return ['ok' => false, 'error' => 'The uploaded file is not a valid JPG, PNG, or WebP image.'];
+    }
+
+    $dir = paymentProofStorageDir();
+    if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
+        return ['ok' => false, 'error' => 'Upload storage is unavailable. Please try again later.'];
+    }
+
+    $filename = sprintf('proof_%d_%s.%s', $bookingId, bin2hex(random_bytes(16)), $allowedMimes[$mime]['ext']);
+    $destination = $dir . '/' . $filename;
+    if (!move_uploaded_file($tmpPath, $destination)) {
+        return ['ok' => false, 'error' => 'Failed to save the uploaded proof screenshot.'];
+    }
+    @chmod($destination, 0640);
+
+    return ['ok' => true, 'filename' => $filename];
+}
+
+function deletePaymentProofFile(?string $filename): void
+{
+    if ($filename === null || trim($filename) === '') {
+        return;
+    }
+
+    $safeName = basename(trim($filename));
+    if ($safeName === '' || !preg_match('/^proof_\d+_[a-f0-9]{32}\.(?:jpg|png|webp)$/', $safeName)) {
+        return;
+    }
+
+    $fullPath = paymentProofStorageDir() . '/' . $safeName;
+    if (is_file($fullPath)) {
+        @unlink($fullPath);
+    }
+}
+
+function notifyActiveAdmins(
+    PDO $pdo,
+    string $title,
+    string $message,
+    string $type = 'payment',
+    ?string $linkUrl = null
+): void {
+    $stmt = $pdo->query(
+        'SELECT a.user_id
+         FROM ADMIN ad
+         INNER JOIN ACCOUNT a ON a.user_id = ad.user_id
+         WHERE a.role = \'admin\'
+           AND a.account_status = \'active\''
+    );
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $adminUserId) {
+        createNotification($pdo, (int) $adminUserId, $title, $message, $type, $linkUrl);
+    }
 }
 
 function createNotification(

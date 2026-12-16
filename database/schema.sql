@@ -155,12 +155,21 @@ CREATE TABLE PAYMENT (
     payment_date DATETIME NULL,
     payment_method VARCHAR(50),
     payment_status ENUM(
-        'pending', 'paid', 'failed', 'refunded'
+        'pending', 'cash_due', 'proof_submitted', 'paid', 'rejected', 'failed', 'refunded'
     ) NOT NULL DEFAULT 'pending',
     reference_number VARCHAR(100),
+    proof_image_path VARCHAR(255) NULL,
+    proof_submitted_at DATETIME NULL,
+    reviewed_by_admin_id INT NULL,
+    reviewed_at DATETIME NULL,
+    rejection_reason TEXT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (booking_id) REFERENCES BOOKING(booking_id)
         ON DELETE RESTRICT ON UPDATE CASCADE,
+    FOREIGN KEY (reviewed_by_admin_id) REFERENCES ADMIN(admin_id)
+        ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT chk_payment_amount CHECK (amount > 0),
     UNIQUE KEY uq_payment_reference (reference_number)
 ) ENGINE=InnoDB;

@@ -127,74 +127,6 @@ try {
                 }
                 $errorMessage = 'That booking is no longer available to update.';
             }
-        } elseif ($action === 'payment_status') {
-            $paymentId = filter_var($_POST['payment_id'] ?? null, FILTER_VALIDATE_INT);
-            $nextPayStatus = (string) ($_POST['next_payment_status'] ?? '');
-
-            if ($provider['registration_status'] !== 'approved') {
-                $errorMessage = 'Only approved providers can update payment records.';
-            } elseif (!$paymentId || !in_array($nextPayStatus, ['paid', 'failed', 'refunded'], true)) {
-                $errorMessage = 'Choose a valid payment status.';
-            } else {
-                $pdo->beginTransaction();
-                $payStmt = $pdo->prepare(
-                    'SELECT pay.payment_id, pay.payment_status, pay.amount, pay.reference_number,
-                            e.customer_user_id, l.listing_name
-                     FROM PAYMENT pay
-                     INNER JOIN BOOKING b ON b.booking_id = pay.booking_id
-                     INNER JOIN LISTING l ON l.listing_id = b.listing_id
-                     INNER JOIN `EVENT` e ON e.event_id = b.event_id
-                     WHERE pay.payment_id = :payment_id
-                       AND l.provider_id = :provider_id
-                     LIMIT 1
-                     FOR UPDATE'
-                );
-                $payStmt->execute([
-                    ':payment_id' => $paymentId,
-                    ':provider_id' => $provider['provider_id'],
-                ]);
-                $payRow = $payStmt->fetch();
-
-                $allowedTransitions = [
-                    'pending' => ['paid', 'failed'],
-                    'paid' => ['refunded'],
-                ];
-                $currentPayStatus = $payRow['payment_status'] ?? '';
-                if (!$payRow || !in_array($nextPayStatus, $allowedTransitions[$currentPayStatus] ?? [], true)) {
-                    $pdo->rollBack();
-                    $errorMessage = 'That payment status transition is not allowed.';
-                } else {
-                    $pdo->prepare(
-                        'UPDATE PAYMENT
-                         SET payment_status = :status,
-                             payment_date = CASE WHEN :paid_flag = \'paid\' THEN COALESCE(payment_date, NOW()) ELSE payment_date END
-                         WHERE payment_id = :payment_id'
-                    )->execute([
-                        ':status' => $nextPayStatus,
-                        ':paid_flag' => $nextPayStatus,
-                        ':payment_id' => $paymentId,
-                    ]);
-
-                    createNotification(
-                        $pdo,
-                        (int) $payRow['customer_user_id'],
-                        'Payment ' . paymentStatusLabel($nextPayStatus),
-                        sprintf(
-                            'Your %s payment (%s) for %s was marked %s by %s.',
-                            formatBookingPrice($payRow['amount'], 'fixed'),
-                            $payRow['reference_number'] ?: ('#' . $paymentId),
-                            $payRow['listing_name'],
-                            paymentStatusLabel($nextPayStatus),
-                            $provider['business_name']
-                        ),
-                        'payment',
-                        '/customer/bookings.php'
-                    );
-                    $pdo->commit();
-                    setFlash('success', 'Payment record marked ' . paymentStatusLabel($nextPayStatus) . '.');
-                    redirect('provider.php#provider-bookings');
-                }
-            }
         }
     }
 
@@ -367,23 +299,10 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                                                 <?= h(paymentStatusLabel((string) $booking['latest_payment_status'])) ?>
                                             </span>
                                             <?= h(formatBookingPrice($booking['latest_payment_amount'], 'fixed')) ?>
-                                            <?php if (!empty($booking['latest_payment_ref'])): ?>· <?= h($booking['latest_payment_ref']) ?><?php endif; ?>
                                         </small>
-                                        <?php if ($provider['registration_status'] === 'approved' && in_array($booking['latest_payment_status'], ['pending', 'paid'], true)): ?>
-                                            <form method="POST" class="inline-actions">
-                                                <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
-                                                <input type="hidden" name="action" value="payment_status">
-                                                <input type="hidden" name="payment_id" value="<?= (int) $booking['latest_payment_id'] ?>">
-                                                <?php if ($booking['latest_payment_status'] === 'pending'): ?>
-                                                    <button class="text-button" name="next_payment_status" value="paid" type="submit">Mark Paid</button>
-                                                    <button class="text-button" name="next_payment_status" value="failed" type="submit">Mark Failed</button>
-                                                <?php elseif ($booking['latest_payment_status'] === 'paid'): ?>
-                                                    <button class="text-button" name="next_payment_status" value="refunded" type="submit">Mark Refunded</button>
-                                                <?php endif; ?>
-                                            </form>
-                                        <?php endif; ?>
+                                        <small>Verified by Salo admin</small>
                                     <?php else: ?>
-                                        <small>Demo/manual record — no payment recorded yet</small>
+                                        <small>No payment submitted yet</small>
                                     <?php endif; ?>
                                 </td>
                                 <td>

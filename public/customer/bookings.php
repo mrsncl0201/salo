@@ -10,36 +10,39 @@ $replacePromptEventId = getFlash('replace_prompt_event_id');
 try {
     $pdo = getDbConnection();
 
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'record_demo_payment') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['select_cash_payment', 'submit_gcash_proof'], true)) {
+        $postAction = (string) $_POST['action'];
         $bookingId = filter_var($_POST['booking_id'] ?? null, FILTER_VALIDATE_INT);
-        $paymentMethod = trim((string) ($_POST['payment_method'] ?? ''));
-        $amountRaw = $_POST['amount'] ?? '';
-        $amount = is_numeric($amountRaw) ? round((float) $amountRaw, 2) : 0.0;
-        $refInput = strtoupper(trim((string) ($_POST['reference_number'] ?? '')));
 
         if (!verifyCsrfToken()) {
             setFlash('error', 'Your form expired. Please try again.');
             redirect('bookings.php');
         }
-        if (
-            !$bookingId
-            || !in_array($paymentMethod, ['GCash', 'Bank Transfer', 'Cash'], true)
-            || $amount <= 0
-            || ($refInput !== '' && (!preg_match('/^[A-Z0-9-]{4,50}$/', $refInput)))
-        ) {
-            setFlash('error', 'Enter a valid payment method, amount above 0, and optional alphanumeric reference.');
+        if (!$bookingId) {
+            setFlash('error', 'Choose a valid booking for payment.');
             redirect('bookings.php');
         }
+
+        $refInput = '';
+        if ($postAction === 'submit_gcash_proof') {
+            $refInput = strtoupper(trim((string) ($_POST['reference_number'] ?? '')));
+            if (!preg_match('/^[A-Z0-9-]{4,50}$/', $refInput)) {
+                setFlash('error', 'Enter a valid GCash reference number (4–50 letters, numbers, or hyphens).');
+                redirect('bookings.php');
+            }
+        }
+
+        $newProofFilename = null;
+        $oldProofToDelete = null;
 
         try {
             $pdo->beginTransaction();
             $bkStmt = $pdo->prepare(
                 'SELECT b.booking_id, b.agreed_price, b.booking_status,
-                        e.event_name, l.listing_name, p.user_id AS provider_user_id
+                        e.event_name, l.listing_name
                  FROM BOOKING b
                  INNER JOIN `EVENT` e ON e.event_id = b.event_id
                  INNER JOIN LISTING l ON l.listing_id = b.listing_id
-                 INNER JOIN PROVIDER p ON p.provider_id = l.provider_id
                  WHERE b.booking_id = :booking_id
                    AND e.customer_user_id = :user_id
                    AND e.deleted_at IS NULL
@@ -54,71 +57,189 @@ try {
 
             if (!$targetBooking || !in_array($targetBooking['booking_status'], ['confirmed', 'completed'], true)) {
                 $pdo->rollBack();
-                setFlash('error', 'Payments can only be recorded for confirmed or completed bookings.');
-                redirect('bookings.php');
-            }
-            if ($amount > (float) $targetBooking['agreed_price']) {
-                $pdo->rollBack();
-                setFlash('error', 'Payment amount cannot exceed the agreed booking price.');
+                setFlash('error', 'Payments can only be arranged for confirmed or completed bookings.');
                 redirect('bookings.php');
             }
 
-            $pendingCheck = $pdo->prepare(
-                'SELECT payment_id FROM PAYMENT
-                 WHERE booking_id = :booking_id AND payment_status = \'pending\'
-                 LIMIT 1 FOR UPDATE'
+            $paidStmt = $pdo->prepare(
+                'SELECT COALESCE(SUM(CASE WHEN payment_status = \'paid\' THEN amount ELSE 0 END), 0)
+                 FROM PAYMENT
+                 WHERE booking_id = :booking_id'
             );
-            $pendingCheck->execute([':booking_id' => $bookingId]);
-            if ($pendingCheck->fetchColumn()) {
+            $paidStmt->execute([':booking_id' => $bookingId]);
+            $paidTotal = (float) $paidStmt->fetchColumn();
+            $remainingAmount = round(max(0.0, (float) $targetBooking['agreed_price'] - $paidTotal), 2);
+
+            if ($remainingAmount <= 0) {
                 $pdo->rollBack();
-                setFlash('error', 'This booking already has a pending payment record awaiting confirmation.');
+                setFlash('error', 'This booking is already paid in full.');
                 redirect('bookings.php');
             }
 
-            $reference = $refInput !== '' ? $refInput : ('SALO-DEMO-' . strtoupper(bin2hex(random_bytes(4))));
-            $dupRef = $pdo->prepare('SELECT 1 FROM PAYMENT WHERE reference_number = :ref LIMIT 1');
-            $dupRef->execute([':ref' => $reference]);
+            $existingStmt = $pdo->prepare(
+                'SELECT payment_id, payment_status, payment_method, proof_image_path
+                 FROM PAYMENT
+                 WHERE booking_id = :booking_id
+                 ORDER BY created_at DESC, payment_id DESC
+                 FOR UPDATE'
+            );
+            $existingStmt->execute([':booking_id' => $bookingId]);
+            $existingPayments = $existingStmt->fetchAll();
+            $latestPayment = $existingPayments[0] ?? null;
+
+            foreach ($existingPayments as $ep) {
+                if ($ep['payment_status'] === 'pending' || $ep['payment_status'] === 'cash_due') {
+                    $pdo->rollBack();
+                    setFlash('error', 'This booking already has a payment awaiting meetup or verification.');
+                    redirect('bookings.php');
+                }
+                if ($postAction === 'select_cash_payment' && $ep['payment_status'] === 'proof_submitted') {
+                    $pdo->rollBack();
+                    setFlash('error', 'GCash proof is already submitted for this booking and awaiting admin review.');
+                    redirect('bookings.php');
+                }
+            }
+
+            if ($postAction === 'select_cash_payment') {
+                if ($latestPayment && $latestPayment['payment_status'] === 'rejected') {
+                    $oldProofToDelete = $latestPayment['proof_image_path'] ?: null;
+                    $pdo->prepare(
+                        'UPDATE PAYMENT
+                         SET amount = :amount,
+                             payment_date = NULL,
+                             payment_method = \'Cash on Meetup\',
+                             payment_status = \'cash_due\',
+                             reference_number = NULL,
+                             proof_image_path = NULL,
+                             proof_submitted_at = NULL,
+                             reviewed_by_admin_id = NULL,
+                             reviewed_at = NULL,
+                             rejection_reason = NULL
+                         WHERE payment_id = :payment_id'
+                    )->execute([
+                        ':amount' => $remainingAmount,
+                        ':payment_id' => $latestPayment['payment_id'],
+                    ]);
+                } else {
+                    $pdo->prepare(
+                        'INSERT INTO PAYMENT (booking_id, amount, payment_date, payment_method, payment_status, reference_number)
+                         VALUES (:booking_id, :amount, NULL, \'Cash on Meetup\', \'cash_due\', NULL)'
+                    )->execute([
+                        ':booking_id' => $bookingId,
+                        ':amount' => $remainingAmount,
+                    ]);
+                }
+
+                $pdo->commit();
+                deletePaymentProofFile($oldProofToDelete);
+                setFlash('success', 'Cash on meetup selected. Payment is marked Due at meetup until an admin confirms cash receipt.');
+                redirect('bookings.php');
+            }
+
+            // GCash manual proof submission or replacement/resubmission
+            $canUpdateExisting = $latestPayment && in_array($latestPayment['payment_status'], ['proof_submitted', 'rejected'], true);
+            $excludePaymentId = $canUpdateExisting ? (int) $latestPayment['payment_id'] : 0;
+
+            $dupRef = $pdo->prepare(
+                'SELECT payment_id FROM PAYMENT
+                 WHERE reference_number = :ref AND payment_id <> :exclude_id
+                 LIMIT 1'
+            );
+            $dupRef->execute([
+                ':ref' => $refInput,
+                ':exclude_id' => $excludePaymentId,
+            ]);
             if ($dupRef->fetchColumn()) {
                 $pdo->rollBack();
-                setFlash('error', 'That reference number is already in use. Leave it blank or enter a unique reference.');
+                setFlash('error', 'That GCash reference number is already used by another payment. Check your receipt and try again.');
                 redirect('bookings.php');
             }
 
-            $pdo->prepare(
-                'INSERT INTO PAYMENT (booking_id, amount, payment_date, payment_method, payment_status, reference_number)
-                 VALUES (:booking_id, :amount, NULL, :payment_method, \'pending\', :reference_number)'
-            )->execute([
-                ':booking_id' => $bookingId,
-                ':amount' => $amount,
-                ':payment_method' => $paymentMethod,
-                ':reference_number' => $reference,
-            ]);
+            $upload = storePaymentProofUpload($_FILES['proof_image'] ?? [], (int) $bookingId);
+            if (!$upload['ok']) {
+                $pdo->rollBack();
+                setFlash('error', $upload['error']);
+                redirect('bookings.php');
+            }
+            $newProofFilename = $upload['filename'];
 
+            if ($canUpdateExisting) {
+                $oldProofToDelete = $latestPayment['proof_image_path'] ?: null;
+                $pdo->prepare(
+                    'UPDATE PAYMENT
+                     SET amount = :amount,
+                         payment_date = NULL,
+                         payment_method = \'GCash\',
+                         payment_status = \'proof_submitted\',
+                         reference_number = :reference_number,
+                         proof_image_path = :proof_image_path,
+                         proof_submitted_at = NOW(),
+                         reviewed_by_admin_id = NULL,
+                         reviewed_at = NULL,
+                         rejection_reason = NULL
+                     WHERE payment_id = :payment_id'
+                )->execute([
+                    ':amount' => $remainingAmount,
+                    ':reference_number' => $refInput,
+                    ':proof_image_path' => $newProofFilename,
+                    ':payment_id' => $latestPayment['payment_id'],
+                ]);
+            } else {
+                $pdo->prepare(
+                    'INSERT INTO PAYMENT
+                        (booking_id, amount, payment_date, payment_method, payment_status,
+                         reference_number, proof_image_path, proof_submitted_at)
+                     VALUES
+                        (:booking_id, :amount, NULL, \'GCash\', \'proof_submitted\',
+                         :reference_number, :proof_image_path, NOW())'
+                )->execute([
+                    ':booking_id' => $bookingId,
+                    ':amount' => $remainingAmount,
+                    ':reference_number' => $refInput,
+                    ':proof_image_path' => $newProofFilename,
+                ]);
+            }
+
+            $customerName = trim($user['first_name'] . ' ' . $user['last_name']);
             createNotification(
                 $pdo,
-                (int) $targetBooking['provider_user_id'],
-                'Pending payment recorded',
+                (int) $user['user_id'],
+                'GCash proof submitted',
                 sprintf(
-                    '%s recorded a %s demo payment (%s) for %s (%s). Review and update its status in the Provider Portal.',
-                    trim($user['first_name'] . ' ' . $user['last_name']),
-                    $paymentMethod,
-                    formatBookingPrice($amount, 'fixed'),
-                    $targetBooking['listing_name'],
-                    $reference
+                    'Your GCash proof (%s, %s) for %s was submitted for manual admin verification.',
+                    formatBookingPrice($remainingAmount, 'fixed'),
+                    $refInput,
+                    $targetBooking['listing_name']
                 ),
                 'payment',
-                '/provider/provider.php#provider-bookings'
+                '/customer/bookings.php'
+            );
+            notifyActiveAdmins(
+                $pdo,
+                'GCash proof needs review',
+                sprintf(
+                    '%s submitted GCash proof (%s, %s) for %s (%s). Review and verify in Admin Payments.',
+                    $customerName,
+                    formatBookingPrice($remainingAmount, 'fixed'),
+                    $refInput,
+                    $targetBooking['listing_name'],
+                    $targetBooking['event_name']
+                ),
+                'payment',
+                '/admin/payments.php?status=proof_submitted'
             );
 
             $pdo->commit();
-            setFlash('success', 'Demo payment recorded as Pending (' . $reference . '). The provider can mark it Paid after verification.');
+            deletePaymentProofFile($oldProofToDelete);
+            setFlash('success', 'GCash proof submitted (' . $refInput . '). It remains unverified until an authorized admin reviews it.');
             redirect('bookings.php');
         } catch (PDOException $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            error_log('Customer demo payment error: ' . $e->getMessage());
-            setFlash('error', 'Could not record that payment right now. Please try again.');
+            deletePaymentProofFile($newProofFilename);
+            error_log('Customer payment error: ' . $e->getMessage());
+            setFlash('error', 'Could not save your payment details right now. Please try again.');
             redirect('bookings.php');
         }
     }
@@ -128,9 +249,15 @@ try {
                 b.booking_status, b.booking_notes, b.created_at,
                 e.event_id, e.event_name, l.listing_name, l.pricing_type,
                 c.category_name, p.business_name, p.business_email, p.business_phone,
+                (SELECT lp.payment_id FROM PAYMENT lp WHERE lp.booking_id = b.booking_id ORDER BY lp.created_at DESC, lp.payment_id DESC LIMIT 1) AS latest_payment_id,
                 (SELECT lp.payment_status FROM PAYMENT lp WHERE lp.booking_id = b.booking_id ORDER BY lp.created_at DESC, lp.payment_id DESC LIMIT 1) AS latest_payment_status,
+                (SELECT lp.payment_method FROM PAYMENT lp WHERE lp.booking_id = b.booking_id ORDER BY lp.created_at DESC, lp.payment_id DESC LIMIT 1) AS latest_payment_method,
                 (SELECT lp.amount FROM PAYMENT lp WHERE lp.booking_id = b.booking_id ORDER BY lp.created_at DESC, lp.payment_id DESC LIMIT 1) AS latest_payment_amount,
                 (SELECT lp.reference_number FROM PAYMENT lp WHERE lp.booking_id = b.booking_id ORDER BY lp.created_at DESC, lp.payment_id DESC LIMIT 1) AS latest_payment_ref,
+                (SELECT lp.payment_date FROM PAYMENT lp WHERE lp.booking_id = b.booking_id ORDER BY lp.created_at DESC, lp.payment_id DESC LIMIT 1) AS latest_payment_date,
+                (SELECT lp.proof_image_path FROM PAYMENT lp WHERE lp.booking_id = b.booking_id ORDER BY lp.created_at DESC, lp.payment_id DESC LIMIT 1) AS latest_proof_image_path,
+                (SELECT lp.rejection_reason FROM PAYMENT lp WHERE lp.booking_id = b.booking_id ORDER BY lp.created_at DESC, lp.payment_id DESC LIMIT 1) AS latest_rejection_reason,
+                (SELECT lp.reviewed_at FROM PAYMENT lp WHERE lp.booking_id = b.booking_id ORDER BY lp.created_at DESC, lp.payment_id DESC LIMIT 1) AS latest_reviewed_at,
                 COALESCE((SELECT SUM(CASE WHEN pay.payment_status = \'paid\' THEN pay.amount ELSE 0 END) FROM PAYMENT pay WHERE pay.booking_id = b.booking_id), 0) AS paid_total
          FROM BOOKING b
          INNER JOIN `EVENT` e ON e.event_id = b.event_id
@@ -196,43 +323,96 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                                         </td>
                                         <td>
                                             <?= h(formatBookingPrice($booking['agreed_price'], $booking['pricing_type'])) ?>
-                                            <?php if (!empty($booking['latest_payment_status'])): ?>
+                                            <?php
+                                            $payStatus = (string) ($booking['latest_payment_status'] ?? '');
+                                            $payMethod = (string) ($booking['latest_payment_method'] ?? '');
+                                            $remainingDue = max(0.0, (float) $booking['agreed_price'] - (float) ($booking['paid_total'] ?? 0));
+                                            $isEligibleBooking = in_array($booking['booking_status'], ['confirmed', 'completed'], true);
+                                            ?>
+                                            <?php if ($payStatus !== ''): ?>
                                                 <small>
-                                                    <span class="status-badge status-<?= h(paymentStatusClass((string) $booking['latest_payment_status'])) ?>">
-                                                        <?= h(paymentStatusLabel((string) $booking['latest_payment_status'])) ?>
+                                                    <span class="status-badge status-<?= h(paymentStatusClass($payStatus)) ?>">
+                                                        <?= h(paymentStatusLabel($payStatus)) ?>
                                                     </span>
-                                                    <?= h(formatBookingPrice($booking['latest_payment_amount'], 'fixed')) ?>
-                                                    <?php if (!empty($booking['latest_payment_ref'])): ?>· <?= h($booking['latest_payment_ref']) ?><?php endif; ?>
+                                                    <?= h(paymentMethodLabel($payMethod)) ?> · <?= h(formatBookingPrice($booking['latest_payment_amount'], 'fixed')) ?>
+                                                    <?php if (!empty($booking['latest_payment_ref'])): ?> · Ref: <?= h($booking['latest_payment_ref']) ?><?php endif; ?>
                                                 </small>
+                                                <?php if ($payStatus === 'paid' && !empty($booking['latest_payment_date'])): ?>
+                                                    <small>Confirmed on <?= h(date('M j, Y g:i A', strtotime((string) $booking['latest_payment_date']))) ?></small>
+                                                <?php elseif ($payStatus === 'cash_due'): ?>
+                                                    <small>Pay cash at your meetup. An authorized admin will mark this Paid once cash receipt is confirmed.</small>
+                                                <?php elseif ($payStatus === 'proof_submitted'): ?>
+                                                    <small>
+                                                        Awaiting manual admin review (Salo is not connected directly to GCash).
+                                                        <?php if (!empty($booking['latest_proof_image_path'])): ?>
+                                                            <a href="/payment-proof.php?payment_id=<?= (int) $booking['latest_payment_id'] ?>" target="_blank" rel="noopener">View uploaded proof</a>
+                                                        <?php endif; ?>
+                                                    </small>
+                                                <?php elseif ($payStatus === 'rejected'): ?>
+                                                    <small class="payment-rejection-note">
+                                                        Rejected<?= !empty($booking['latest_reviewed_at']) ? ' on ' . h(date('M j, Y', strtotime((string) $booking['latest_reviewed_at']))) : '' ?>:
+                                                        <?= h($booking['latest_rejection_reason'] ?: 'Please upload a clearer GCash receipt and valid reference number.') ?>
+                                                        <?php if (!empty($booking['latest_proof_image_path'])): ?>
+                                                            · <a href="/payment-proof.php?payment_id=<?= (int) $booking['latest_payment_id'] ?>" target="_blank" rel="noopener">View previous proof</a>
+                                                        <?php endif; ?>
+                                                    </small>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <small>Manual verification — choose Cash on meetup or GCash proof after booking confirmation.</small>
                                             <?php endif; ?>
-                                            <small>Demo/manual record — no online payment collected</small>
-                                            <?php if (
-                                                in_array($booking['booking_status'], ['confirmed', 'completed'], true)
-                                                && ($booking['latest_payment_status'] ?? '') !== 'pending'
-                                                && (float) ($booking['paid_total'] ?? 0) < (float) $booking['agreed_price']
-                                            ): ?>
-                                                <details class="booking-edit-details">
-                                                    <summary class="btn btn-outline btn-sm">Record demo payment</summary>
-                                                    <form method="POST" class="inline-payment-form">
-                                                        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
-                                                        <input type="hidden" name="action" value="record_demo_payment">
-                                                        <input type="hidden" name="booking_id" value="<?= (int) $booking['booking_id'] ?>">
-                                                        <label>Method
-                                                            <select name="payment_method" required>
-                                                                <option value="GCash">GCash</option>
-                                                                <option value="Bank Transfer">Bank Transfer</option>
-                                                                <option value="Cash">Cash</option>
-                                                            </select>
-                                                        </label>
-                                                        <label>Amount (PHP)
-                                                            <input name="amount" type="number" step="0.01" min="1" max="<?= h((string) $booking['agreed_price']) ?>" value="<?= h((string) max(0, (float) $booking['agreed_price'] - (float) ($booking['paid_total'] ?? 0))) ?>" required>
-                                                        </label>
-                                                        <label>Reference <span class="field-hint">(optional)</span>
-                                                            <input name="reference_number" type="text" maxlength="50" placeholder="Auto-generated if blank">
-                                                        </label>
-                                                        <button class="btn btn-primary btn-sm" type="submit">Submit as Pending</button>
-                                                    </form>
-                                                </details>
+
+                                            <?php if ($isEligibleBooking && $remainingDue > 0): ?>
+                                                <?php if (in_array($payStatus, ['', 'rejected', 'failed', 'refunded'], true)): ?>
+                                                    <details class="booking-edit-details">
+                                                        <summary class="btn btn-outline btn-sm"><?= $payStatus === 'rejected' ? 'Resubmit payment' : 'Choose payment method' ?></summary>
+                                                        <div class="inline-payment-form">
+                                                            <p class="field-hint">
+                                                                Amount due: <strong><?= h(formatBookingPrice($remainingDue, 'fixed')) ?></strong>.
+                                                                Manual verification only — Salo is not connected directly to GCash.
+                                                            </p>
+                                                            <form method="POST" class="payment-option-block">
+                                                                <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                                                                <input type="hidden" name="action" value="select_cash_payment">
+                                                                <input type="hidden" name="booking_id" value="<?= (int) $booking['booking_id'] ?>">
+                                                                <strong>Option 1: Cash on meetup</strong>
+                                                                <p class="field-hint">Pay in cash directly at your meetup. Status stays &ldquo;Due at meetup&rdquo; until an authorized admin records cash receipt.</p>
+                                                                <button class="btn btn-outline btn-sm" type="submit">Select Cash on Meetup</button>
+                                                            </form>
+                                                            <hr class="payment-divider">
+                                                            <form method="POST" enctype="multipart/form-data" class="payment-option-block">
+                                                                <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                                                                <input type="hidden" name="action" value="submit_gcash_proof">
+                                                                <input type="hidden" name="booking_id" value="<?= (int) $booking['booking_id'] ?>">
+                                                                <strong>Option 2: GCash (manual verification)</strong>
+                                                                <p class="field-hint">Send payment via GCash, then enter your reference number and upload a receipt screenshot (JPG, PNG, or WebP, max 5 MB). Never share your GCash PIN or OTP.</p>
+                                                                <label>GCash reference number
+                                                                    <input name="reference_number" type="text" maxlength="50" pattern="[A-Za-z0-9-]{4,50}" value="<?= $payStatus === 'rejected' ? h((string) ($booking['latest_payment_ref'] ?? '')) : '' ?>" placeholder="e.g. 9012345678901" required>
+                                                                </label>
+                                                                <label>Receipt screenshot
+                                                                    <input name="proof_image" type="file" accept="image/jpeg,image/png,image/webp" required>
+                                                                </label>
+                                                                <button class="btn btn-primary btn-sm" type="submit"><?= $payStatus === 'rejected' ? 'Resubmit GCash Proof' : 'Submit GCash Proof' ?></button>
+                                                            </form>
+                                                        </div>
+                                                    </details>
+                                                <?php elseif ($payStatus === 'proof_submitted'): ?>
+                                                    <details class="booking-edit-details">
+                                                        <summary class="btn btn-outline btn-sm">Replace GCash proof</summary>
+                                                        <form method="POST" enctype="multipart/form-data" class="inline-payment-form">
+                                                            <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                                                            <input type="hidden" name="action" value="submit_gcash_proof">
+                                                            <input type="hidden" name="booking_id" value="<?= (int) $booking['booking_id'] ?>">
+                                                            <p class="field-hint">Replace your unverified GCash reference or screenshot before an admin reviews it. Never share your GCash PIN or OTP.</p>
+                                                            <label>GCash reference number
+                                                                <input name="reference_number" type="text" maxlength="50" pattern="[A-Za-z0-9-]{4,50}" value="<?= h((string) ($booking['latest_payment_ref'] ?? '')) ?>" required>
+                                                            </label>
+                                                            <label>New receipt screenshot (JPG, PNG, WebP, max 5 MB)
+                                                                <input name="proof_image" type="file" accept="image/jpeg,image/png,image/webp" required>
+                                                            </label>
+                                                            <button class="btn btn-primary btn-sm" type="submit">Update GCash Proof</button>
+                                                        </form>
+                                                    </details>
+                                                <?php endif; ?>
                                             <?php endif; ?>
                                         </td>
                                         <td>

@@ -113,8 +113,8 @@ try {
         ':user_id' => $user['user_id'],
     ]);
     $event = $eventStmt->fetch();
-    if (!$event || !in_array($event['event_status'], ['planning', 'booked'], true)) {
-        throw new RuntimeException('That event is not available to this account.');
+    if (!$event || !in_array($event['event_status'], ['planning', 'booked'], true) || $event['event_date'] < date('Y-m-d')) {
+        throw new RuntimeException('That event is not available for service bookings.');
     }
     $duplicateStmt = $pdo->prepare(
         'SELECT booking_id FROM BOOKING

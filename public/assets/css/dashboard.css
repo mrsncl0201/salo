@@ -89,7 +89,8 @@
     grid-column: 1 / -1;
 }
 
-.field-group label {
+.field-group > label:not(.visibility-card):not(.visibility-approval-check),
+.field-group .field-label {
     font-size: 12px;
     font-weight: 700;
     color: var(--text);
@@ -97,7 +98,13 @@
     text-transform: uppercase;
 }
 
-.field-group input,
+.field-group label.visibility-card,
+.field-group label.visibility-approval-check {
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.field-group input:not([type="radio"]):not([type="checkbox"]),
 .field-group select,
 .field-group textarea {
     width: 100%;
@@ -110,9 +117,25 @@
     color: var(--text);
 }
 
-.field-group input,
+.field-group input:not([type="radio"]):not([type="checkbox"]),
 .field-group select {
     min-height: 48px;
+}
+
+.field-group input[type="radio"],
+.field-group input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    flex: 0 0 auto;
+    accent-color: var(--wine);
+    cursor: pointer;
+}
+
+.field-group label.visibility-card input[type="radio"] {
+    margin-top: 3px;
 }
 
 .field-group select {
@@ -131,6 +154,365 @@
 .field-group select::-ms-expand,
 .field-group select::picker-icon {
     display: none;
+}
+
+/* Custom filterable select & themed date pickers */
+.salo-select-wrap,
+.salo-date-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.salo-select-wrap.is-open,
+.salo-date-wrap.is-open {
+    z-index: 60;
+}
+
+.salo-native-control {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    z-index: -1 !important;
+}
+
+.salo-select-control,
+.salo-date-trigger {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 10px 0 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(120, 60, 73, 0.16);
+    background-color: #fffaf7;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.94rem;
+    line-height: 1.35;
+    text-align: left;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.salo-date-trigger {
+    padding: 10px 14px;
+    cursor: pointer;
+}
+
+.salo-select-control:hover,
+.salo-date-trigger:hover {
+    border-color: rgba(120, 60, 73, 0.34);
+}
+
+.salo-select-wrap.is-open .salo-select-control,
+.salo-date-wrap.is-open .salo-date-trigger,
+.salo-select-control:focus-within,
+.salo-date-trigger:focus-visible {
+    outline: none;
+    border-color: var(--wine);
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(120, 60, 73, 0.12);
+}
+
+.salo-select-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+    border: 0 !important;
+    background: transparent !important;
+    padding: 10px 0 !important;
+    min-height: 42px !important;
+    box-shadow: none !important;
+    color: var(--text) !important;
+    font-family: var(--font-body) !important;
+    font-size: 0.94rem !important;
+    line-height: 1.35 !important;
+}
+
+.salo-select-input:focus {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.salo-select-input::placeholder {
+    color: rgba(83, 77, 74, 0.72);
+}
+
+.salo-select-toggle {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--wine);
+    cursor: pointer;
+    padding: 0;
+    transition: background-color 0.15s ease, transform 0.18s ease;
+}
+
+.salo-select-toggle:hover {
+    background: rgba(120, 60, 73, 0.08);
+}
+
+.salo-date-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.salo-date-value.is-placeholder {
+    color: rgba(83, 77, 74, 0.72);
+}
+
+.salo-select-chevron,
+.salo-date-icon {
+    flex: 0 0 auto;
+    color: var(--wine);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.18s ease;
+}
+
+.salo-select-wrap.is-open .salo-select-chevron {
+    transform: rotate(180deg);
+}
+
+.salo-select-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: #fffaf7;
+    border: 1px solid rgba(120, 60, 73, 0.2);
+    border-radius: 12px;
+    box-shadow: 0 16px 34px rgba(48, 43, 41, 0.14);
+    overflow: hidden;
+    z-index: 65;
+}
+
+.salo-select-menu[hidden],
+.salo-date-popover[hidden] {
+    display: none;
+}
+
+.salo-select-options {
+    max-height: 196px;
+    overflow-y: auto;
+    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.salo-select-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.88rem;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.salo-select-option:hover,
+.salo-select-option.is-highlighted {
+    background: rgba(120, 60, 73, 0.1);
+    color: var(--wine-dark);
+}
+
+.salo-select-option.is-selected {
+    background: var(--wine);
+    color: #fffaf7;
+    font-weight: 600;
+}
+
+.salo-select-option[hidden] {
+    display: none;
+}
+
+.salo-select-empty {
+    padding: 12px 10px;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+/* Themed date picker popover */
+.salo-date-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    width: 278px;
+    max-width: calc(100vw - 32px);
+    background: #fffaf7;
+    border: 1px solid rgba(120, 60, 73, 0.2);
+    border-radius: 14px;
+    padding: 12px;
+    box-shadow: 0 16px 34px rgba(48, 43, 41, 0.14);
+    z-index: 65;
+}
+
+.salo-date-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.salo-date-month-label {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--wine-dark);
+    letter-spacing: -0.01em;
+}
+
+.salo-date-nav-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.salo-date-nav {
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    border: 1px solid rgba(120, 60, 73, 0.14);
+    background: #ffffff;
+    color: var(--wine);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.salo-date-nav:hover:not(:disabled) {
+    background: rgba(120, 60, 73, 0.1);
+    border-color: rgba(120, 60, 73, 0.28);
+}
+
+.salo-date-nav:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.salo-date-weekdays,
+.salo-date-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+    text-align: center;
+}
+
+.salo-date-weekdays {
+    margin-bottom: 4px;
+}
+
+.salo-date-weekdays span {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    padding: 4px 0;
+}
+
+.salo-date-day {
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.83rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.salo-date-day:hover:not(:disabled) {
+    background: rgba(120, 60, 73, 0.1);
+    color: var(--wine-dark);
+}
+
+.salo-date-day.is-outside {
+    color: rgba(83, 77, 74, 0.45);
+}
+
+.salo-date-day.is-today {
+    border-color: rgba(93, 45, 57, 0.45);
+    font-weight: 700;
+    color: var(--wine);
+}
+
+.salo-date-day.is-selected {
+    background: var(--wine);
+    border-color: var(--wine);
+    color: #fffaf7;
+    font-weight: 600;
+}
+
+.salo-date-day:disabled {
+    color: rgba(83, 77, 74, 0.3);
+    cursor: not-allowed;
+}
+
+.salo-date-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(120, 60, 73, 0.12);
+}
+
+.salo-date-action {
+    border: 0;
+    background: transparent;
+    color: var(--wine);
+    font-family: var(--font-body);
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.salo-date-action:hover:not(:disabled) {
+    background: rgba(120, 60, 73, 0.1);
+}
+
+.salo-date-action:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
 }
 
 .field-group textarea {
@@ -3233,6 +3615,25 @@ dialog.add-to-event-dialog {
     background: #ffffff;
     font: inherit;
     font-size: 0.86rem;
+}
+
+.payment-option-block {
+    display: grid;
+    gap: 8px;
+}
+
+.payment-divider {
+    border: 0;
+    border-top: 1px solid rgba(120, 60, 73, 0.14);
+    margin: 4px 0;
+}
+
+.payment-rejection-note {
+    color: var(--wine-dark);
+}
+
+.admin-reject-form {
+    min-width: 240px;
 }
 
 @media (max-width: 640px) {

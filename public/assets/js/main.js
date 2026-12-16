@@ -835,6 +835,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 activeCard = clone;
                 syncMultiEventUi();
+                window.initSaloPickers?.(clone);
                 const servicesContainer = clone.querySelector('[data-selected-event-services]');
                 if (servicesContainer) {
                     updateSummary(servicesContainer);
@@ -2192,5 +2193,605 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     window.initSaloAppSidebar = initAppSidebar;
     initAppSidebar();
+
+    const initializedPickers = new WeakSet();
+    const closeAllSaloPickers = (exceptWrap = null) => {
+        document.querySelectorAll('.salo-select-wrap.is-open, .salo-date-wrap.is-open').forEach((wrap) => {
+            if (wrap === exceptWrap) {
+                return;
+            }
+            wrap.classList.remove('is-open');
+            const trigger = wrap.querySelector('.salo-select-input, .salo-date-trigger');
+            if (trigger) {
+                trigger.setAttribute('aria-expanded', 'false');
+            }
+            const panel = wrap.querySelector('.salo-select-menu, .salo-date-popover');
+            if (panel) {
+                panel.hidden = true;
+            }
+            if (wrap.classList.contains('salo-select-wrap') && typeof wrap._saloSync === 'function') {
+                wrap._saloSync();
+            }
+        });
+    };
+
+    const parseIsoDateLocal = (iso) => {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+            return null;
+        }
+        const [y, m, d] = iso.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) {
+            return null;
+        }
+        return dt;
+    };
+
+    const toIsoDateLocal = (dt) => {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    };
+
+    const formatDisplayDate = (iso) => {
+        const dt = parseIsoDateLocal(iso);
+        if (!dt) {
+            return '';
+        }
+        return dt.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+        });
+    };
+
+    const enhanceSelectPicker = (select) => {
+        if (!(select instanceof HTMLSelectElement) || select.multiple || select.dataset.nativeSelect === '1' || initializedPickers.has(select)) {
+            return;
+        }
+
+        const staleWrap = select.closest('.salo-select-wrap');
+        if (staleWrap && staleWrap.parentNode) {
+            select.classList.remove('salo-native-control');
+            staleWrap.parentNode.insertBefore(select, staleWrap);
+            staleWrap.remove();
+        }
+
+        const wrap = document.createElement('div');
+        wrap.className = 'salo-select-wrap';
+        select.parentNode.insertBefore(wrap, select);
+        wrap.appendChild(select);
+        select.classList.add('salo-native-control');
+        select.tabIndex = -1;
+        select.setAttribute('aria-hidden', 'true');
+
+        const control = document.createElement('div');
+        control.className = 'salo-select-control';
+
+        const placeholderOpt = [...select.options].find((o) => o.value === '');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'salo-select-input';
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-autocomplete', 'list');
+        input.setAttribute('aria-expanded', 'false');
+        input.autocomplete = 'off';
+        input.placeholder = placeholderOpt ? placeholderOpt.textContent.trim() : 'Select...';
+        if (select.disabled) {
+            input.disabled = true;
+        }
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'salo-select-toggle';
+        toggleBtn.tabIndex = -1;
+        toggleBtn.setAttribute('aria-label', 'Toggle options');
+        if (select.disabled) {
+            toggleBtn.disabled = true;
+        }
+
+        const chevronSpan = document.createElement('span');
+        chevronSpan.className = 'salo-select-chevron';
+        chevronSpan.setAttribute('aria-hidden', 'true');
+        chevronSpan.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+        toggleBtn.appendChild(chevronSpan);
+
+        control.append(input, toggleBtn);
+
+        const menu = document.createElement('div');
+        menu.className = 'salo-select-menu';
+        menu.hidden = true;
+
+        const optionsList = document.createElement('div');
+        optionsList.className = 'salo-select-options';
+        optionsList.setAttribute('role', 'listbox');
+
+        const emptyState = document.createElement('div');
+        emptyState.className = 'salo-select-empty';
+        emptyState.textContent = 'No matching options';
+        emptyState.hidden = true;
+
+        menu.append(optionsList, emptyState);
+        wrap.append(control, menu);
+
+        let highlightedIndex = -1;
+
+        const syncInputText = () => {
+            const selectedOpt = select.options[select.selectedIndex] || select.options[0];
+            if (!selectedOpt || selectedOpt.value === '') {
+                input.value = '';
+            } else {
+                input.value = selectedOpt.textContent.trim();
+            }
+        };
+        wrap._saloSync = syncInputText;
+
+        const getVisibleOptionButtons = () => {
+            return [...optionsList.querySelectorAll('.salo-select-option')].filter((btn) => !btn.hidden && !btn.disabled);
+        };
+
+        const setHighlighted = (index) => {
+            const visible = getVisibleOptionButtons();
+            visible.forEach((btn, idx) => {
+                btn.classList.toggle('is-highlighted', idx === index);
+            });
+            highlightedIndex = index;
+            if (index >= 0 && visible[index]) {
+                visible[index].scrollIntoView({ block: 'nearest' });
+            }
+        };
+
+        const renderOptions = (query = '') => {
+            const q = query.trim().toLowerCase();
+            optionsList.innerHTML = '';
+            let visibleCount = 0;
+
+            [...select.options].forEach((opt) => {
+                const label = opt.textContent.trim();
+                if (q !== '' && opt.value === '') {
+                    return;
+                }
+                if (q !== '' && !label.toLowerCase().includes(q)) {
+                    return;
+                }
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'salo-select-option';
+                btn.setAttribute('role', 'option');
+                btn.dataset.value = opt.value;
+                btn.disabled = opt.disabled;
+                const isSelected = opt.value === select.value && opt.selected;
+                btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+                if (isSelected) {
+                    btn.classList.add('is-selected');
+                }
+                const textSpan = document.createElement('span');
+                textSpan.textContent = label;
+                btn.appendChild(textSpan);
+
+                if (isSelected) {
+                    const check = document.createElement('span');
+                    check.setAttribute('aria-hidden', 'true');
+                    check.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+                    btn.appendChild(check);
+                }
+
+                btn.addEventListener('mousedown', (event) => {
+                    event.preventDefault();
+                });
+
+                btn.addEventListener('click', () => {
+                    select.value = opt.value;
+                    syncInputText();
+                    select.dispatchEvent(new Event('change', { bubbles: true }));
+                    closeMenu(false);
+                });
+
+                optionsList.appendChild(btn);
+                visibleCount++;
+            });
+
+            emptyState.hidden = visibleCount > 0;
+            if (visibleCount > 0) {
+                const visible = getVisibleOptionButtons();
+                const selIdx = visible.findIndex((b) => b.classList.contains('is-selected'));
+                setHighlighted(q !== '' ? 0 : (selIdx >= 0 ? selIdx : 0));
+            } else {
+                highlightedIndex = -1;
+            }
+        };
+
+        const openMenu = (filterQuery = '') => {
+            if (select.disabled) {
+                return;
+            }
+            closeAllSaloPickers(wrap);
+            wrap.classList.add('is-open');
+            menu.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+            renderOptions(filterQuery);
+        };
+
+        const closeMenu = (restoreFocus = false) => {
+            wrap.classList.remove('is-open');
+            menu.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+            syncInputText();
+            if (restoreFocus) {
+                input.focus({ preventScroll: true });
+            }
+        };
+
+        input.addEventListener('focus', () => {
+            openMenu('');
+            if (input.value !== '') {
+                input.select();
+            }
+        });
+
+        input.addEventListener('click', () => {
+            if (!wrap.classList.contains('is-open')) {
+                openMenu('');
+                if (input.value !== '') {
+                    input.select();
+                }
+            }
+        });
+
+        toggleBtn.addEventListener('mousedown', (event) => {
+            event.preventDefault();
+        });
+
+        toggleBtn.addEventListener('click', () => {
+            if (wrap.classList.contains('is-open')) {
+                closeMenu(false);
+            } else {
+                input.focus({ preventScroll: true });
+                openMenu('');
+            }
+        });
+
+        input.addEventListener('input', () => {
+            if (!wrap.classList.contains('is-open')) {
+                openMenu(input.value);
+            } else {
+                renderOptions(input.value);
+            }
+        });
+
+        input.addEventListener('keydown', (event) => {
+            const visible = getVisibleOptionButtons();
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                if (!wrap.classList.contains('is-open')) {
+                    openMenu('');
+                } else if (visible.length > 0) {
+                    setHighlighted((highlightedIndex + 1) % visible.length);
+                }
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                if (!wrap.classList.contains('is-open')) {
+                    openMenu('');
+                } else if (visible.length > 0) {
+                    setHighlighted((highlightedIndex - 1 + visible.length) % visible.length);
+                }
+            } else if (event.key === 'Enter') {
+                if (wrap.classList.contains('is-open') && highlightedIndex >= 0 && visible[highlightedIndex]) {
+                    event.preventDefault();
+                    visible[highlightedIndex].click();
+                }
+            } else if (event.key === 'Escape') {
+                if (wrap.classList.contains('is-open')) {
+                    event.preventDefault();
+                    closeMenu(true);
+                }
+            } else if (event.key === 'Tab') {
+                if (wrap.classList.contains('is-open')) {
+                    const typed = input.value.trim().toLowerCase();
+                    if (typed !== '') {
+                        const exact = [...select.options].find((o) => o.value !== '' && o.textContent.trim().toLowerCase() === typed);
+                        if (exact) {
+                            select.value = exact.value;
+                            select.dispatchEvent(new Event('change', { bubbles: true }));
+                        }
+                    } else if (placeholderOpt) {
+                        select.value = '';
+                        select.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    closeMenu(false);
+                }
+            }
+        });
+
+        select.addEventListener('change', syncInputText);
+        select.addEventListener('focus', () => input.focus({ preventScroll: true }));
+        select.form?.addEventListener('reset', () => {
+            requestAnimationFrame(syncInputText);
+        });
+
+        syncInputText();
+        initializedPickers.add(select);
+    };
+
+    const enhanceDatePicker = (input) => {
+        if (!(input instanceof HTMLInputElement) || input.type !== 'date' || input.dataset.nativeDate === '1' || initializedPickers.has(input)) {
+            return;
+        }
+
+        const staleWrap = input.closest('.salo-date-wrap');
+        if (staleWrap && staleWrap.parentNode) {
+            input.classList.remove('salo-native-control');
+            staleWrap.parentNode.insertBefore(input, staleWrap);
+            staleWrap.remove();
+        }
+
+        const wrap = document.createElement('div');
+        wrap.className = 'salo-date-wrap';
+        input.parentNode.insertBefore(wrap, input);
+        wrap.appendChild(input);
+        input.classList.add('salo-native-control');
+        input.tabIndex = -1;
+        input.setAttribute('aria-hidden', 'true');
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'salo-date-trigger';
+        trigger.setAttribute('aria-haspopup', 'dialog');
+        trigger.setAttribute('aria-expanded', 'false');
+        if (input.disabled) {
+            trigger.disabled = true;
+        }
+
+        const valueSpan = document.createElement('span');
+        valueSpan.className = 'salo-date-value';
+
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'salo-date-icon';
+        iconSpan.setAttribute('aria-hidden', 'true');
+        iconSpan.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>';
+
+        trigger.append(valueSpan, iconSpan);
+
+        const popover = document.createElement('div');
+        popover.className = 'salo-date-popover';
+        popover.setAttribute('role', 'dialog');
+        popover.setAttribute('aria-label', 'Choose date');
+        popover.hidden = true;
+
+        const header = document.createElement('div');
+        header.className = 'salo-date-header';
+
+        const monthLabel = document.createElement('span');
+        monthLabel.className = 'salo-date-month-label';
+
+        const navGroup = document.createElement('div');
+        navGroup.className = 'salo-date-nav-group';
+
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'salo-date-nav';
+        prevBtn.setAttribute('aria-label', 'Previous month');
+        prevBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>';
+
+        const nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
+        nextBtn.className = 'salo-date-nav';
+        nextBtn.setAttribute('aria-label', 'Next month');
+        nextBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+
+        navGroup.append(prevBtn, nextBtn);
+        header.append(monthLabel, navGroup);
+
+        const weekdays = document.createElement('div');
+        weekdays.className = 'salo-date-weekdays';
+        ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((d) => {
+            const sp = document.createElement('span');
+            sp.textContent = d;
+            weekdays.appendChild(sp);
+        });
+
+        const grid = document.createElement('div');
+        grid.className = 'salo-date-grid';
+
+        const footer = document.createElement('div');
+        footer.className = 'salo-date-footer';
+
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'salo-date-action';
+        clearBtn.textContent = 'Clear';
+
+        const todayBtn = document.createElement('button');
+        todayBtn.type = 'button';
+        todayBtn.className = 'salo-date-action';
+        todayBtn.textContent = 'Today';
+
+        footer.append(clearBtn, todayBtn);
+        popover.append(header, weekdays, grid, footer);
+        wrap.append(trigger, popover);
+
+        let viewYear = new Date().getFullYear();
+        let viewMonth = new Date().getMonth();
+
+        const syncTriggerText = () => {
+            const formatted = formatDisplayDate(input.value);
+            valueSpan.textContent = formatted || 'mm/dd/yyyy';
+            valueSpan.classList.toggle('is-placeholder', !formatted);
+        };
+
+        const renderCalendar = () => {
+            const minIso = input.min || '';
+            const maxIso = input.max || '';
+            const selectedIso = input.value || '';
+            const todayIso = toIsoDateLocal(new Date());
+
+            const monthDate = new Date(viewYear, viewMonth, 1);
+            monthLabel.textContent = monthDate.toLocaleDateString('en-US', {
+                month: 'long',
+                year: 'numeric',
+            });
+
+            const prevMonthLastIso = toIsoDateLocal(new Date(viewYear, viewMonth, 0));
+            const nextMonthFirstIso = toIsoDateLocal(new Date(viewYear, viewMonth + 1, 1));
+            prevBtn.disabled = Boolean(minIso && prevMonthLastIso < minIso);
+            nextBtn.disabled = Boolean(maxIso && nextMonthFirstIso > maxIso);
+            todayBtn.disabled = Boolean((minIso && todayIso < minIso) || (maxIso && todayIso > maxIso));
+
+            grid.innerHTML = '';
+            const startDayOfWeek = monthDate.getDay();
+            const startCellDate = new Date(viewYear, viewMonth, 1 - startDayOfWeek);
+
+            for (let i = 0; i < 42; i++) {
+                const cellDate = new Date(startCellDate.getFullYear(), startCellDate.getMonth(), startCellDate.getDate() + i);
+                const cellIso = toIsoDateLocal(cellDate);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'salo-date-day';
+                btn.textContent = String(cellDate.getDate());
+                btn.setAttribute('aria-label', cellDate.toLocaleDateString('en-US', {
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                }));
+
+                if (cellDate.getMonth() !== viewMonth) {
+                    btn.classList.add('is-outside');
+                }
+                if (cellIso === todayIso) {
+                    btn.classList.add('is-today');
+                }
+                if (cellIso === selectedIso) {
+                    btn.classList.add('is-selected');
+                    btn.setAttribute('aria-pressed', 'true');
+                }
+                const isDisabled = Boolean((minIso && cellIso < minIso) || (maxIso && cellIso > maxIso));
+                btn.disabled = isDisabled;
+
+                btn.addEventListener('click', () => {
+                    input.value = cellIso;
+                    syncTriggerText();
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                    closePopover(true);
+                });
+
+                grid.appendChild(btn);
+            }
+        };
+
+        const openPopover = () => {
+            if (input.disabled) {
+                return;
+            }
+            closeAllSaloPickers(wrap);
+            const anchorDate = parseIsoDateLocal(input.value) || parseIsoDateLocal(input.min) || new Date();
+            viewYear = anchorDate.getFullYear();
+            viewMonth = anchorDate.getMonth();
+            renderCalendar();
+            wrap.classList.add('is-open');
+            popover.hidden = false;
+            trigger.setAttribute('aria-expanded', 'true');
+        };
+
+        const closePopover = (restoreFocus = false) => {
+            wrap.classList.remove('is-open');
+            popover.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) {
+                trigger.focus({ preventScroll: true });
+            }
+        };
+
+        trigger.addEventListener('click', () => {
+            if (wrap.classList.contains('is-open')) {
+                closePopover(false);
+            } else {
+                openPopover();
+            }
+        });
+
+        prevBtn.addEventListener('click', () => {
+            viewMonth -= 1;
+            if (viewMonth < 0) {
+                viewMonth = 11;
+                viewYear -= 1;
+            }
+            renderCalendar();
+        });
+
+        nextBtn.addEventListener('click', () => {
+            viewMonth += 1;
+            if (viewMonth > 11) {
+                viewMonth = 0;
+                viewYear += 1;
+            }
+            renderCalendar();
+        });
+
+        clearBtn.addEventListener('click', () => {
+            input.value = '';
+            syncTriggerText();
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            closePopover(true);
+        });
+
+        todayBtn.addEventListener('click', () => {
+            const todayIso = toIsoDateLocal(new Date());
+            input.value = todayIso;
+            syncTriggerText();
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            closePopover(true);
+        });
+
+        popover.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closePopover(true);
+            }
+        });
+
+        input.addEventListener('change', syncTriggerText);
+        input.addEventListener('focus', () => trigger.focus({ preventScroll: true }));
+        input.form?.addEventListener('reset', () => {
+            requestAnimationFrame(syncTriggerText);
+        });
+
+        syncTriggerText();
+        initializedPickers.add(input);
+    };
+
+    const initSaloPickers = (root = document) => {
+        if (!root || typeof root.querySelectorAll !== 'function') {
+            return;
+        }
+        root.querySelectorAll('.field-group select:not([multiple])').forEach(enhanceSelectPicker);
+        root.querySelectorAll('.field-group input[type="date"]').forEach(enhanceDatePicker);
+    };
+
+    document.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+        if (!event.target.closest('.salo-select-wrap, .salo-date-wrap')) {
+            closeAllSaloPickers(null);
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            const openWrap = document.querySelector('.salo-select-wrap.is-open, .salo-date-wrap.is-open');
+            if (openWrap) {
+                const trigger = openWrap.querySelector('.salo-select-input, .salo-date-trigger');
+                closeAllSaloPickers(null);
+                trigger?.focus({ preventScroll: true });
+            }
+        }
+    });
+
+    window.initSaloPickers = initSaloPickers;
+    initSaloPickers(document);
 
 });
