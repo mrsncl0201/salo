@@ -57,27 +57,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Session check failed; allow form to proceed.
     }
 
-    // Password requirements & visibility toggle (register page)
-    const registrationPassword = document.querySelector('#password');
+    // Password requirements (register) & visibility toggle (login and register)
+    const passwordInput = document.querySelector('#password');
     const passwordToggle = document.querySelector('[data-password-toggle]');
     const isRegisterForm = Boolean(document.querySelector('#register-form'));
 
-    if (registrationPassword && isRegisterForm) {
+    if (passwordInput && isRegisterForm) {
         const requirements = document.querySelector('[data-password-requirements]');
-        const eyeIcon = passwordToggle?.querySelector('.icon-eye');
-        const eyeOffIcon = passwordToggle?.querySelector('.icon-eye-off');
 
         const updatePasswordRequirements = () => {
             if (!requirements) return;
-            requirements.hidden = registrationPassword.value.length >= 8;
+            requirements.hidden = passwordInput.value.length >= 8;
         };
 
-        registrationPassword.addEventListener('input', updatePasswordRequirements);
+        passwordInput.addEventListener('input', updatePasswordRequirements);
         updatePasswordRequirements();
+    }
 
-        passwordToggle?.addEventListener('click', () => {
-            const isVisible = registrationPassword.type === 'text';
-            registrationPassword.type = isVisible ? 'password' : 'text';
+    if (passwordInput && passwordToggle) {
+        const eyeIcon = passwordToggle.querySelector('.icon-eye');
+        const eyeOffIcon = passwordToggle.querySelector('.icon-eye-off');
+
+        passwordToggle.addEventListener('click', () => {
+            const isVisible = passwordInput.type === 'text';
+            passwordInput.type = isVisible ? 'password' : 'text';
             passwordToggle.setAttribute('aria-pressed', String(!isVisible));
             passwordToggle.setAttribute('aria-label', isVisible ? 'Show password' : 'Hide password');
             if (eyeIcon) {
@@ -94,7 +97,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     eyeOffIcon.removeAttribute('hidden');
                 }
             }
-            registrationPassword.focus();
+            passwordInput.focus();
         });
     }
 
