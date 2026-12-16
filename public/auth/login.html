@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Salo | Log In</title>
+
+    <link rel="icon" type="image/svg+xml" href="/assets/images/favicon.svg">
+    <link rel="preload" href="/assets/fonts/runtime/Runtime-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Fraunces:ital,opsz,SOFT,wght@0,9..144,0,500;1,9..144,0,500&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="/assets/css/style.css">
+    <script src="/assets/js/main.js" defer></script>
+    <script src="/assets/js/auth.js" defer></script>
+</head>
+<body>
+    <header>
+        <div class="container">
+            <nav aria-label="Authentication navigation">
+                <a href="/index.html" class="logo">Salo<span>.</span></a>
+                <div class="nav-buttons">
+                    <a href="/auth/register.html" class="btn btn-outline">Create Account</a>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <main class="auth-page">
+        <div class="container auth-wrap">
+            <div class="auth-card">
+                <div class="auth-header">
+                    <h1>Log in to Salo</h1>
+                </div>
+
+                <div id="auth-flash" class="flash-message" hidden></div>
+
+                <form id="login-form" method="POST" action="/api/auth.php?action=login" class="auth-form">
+                    <input type="hidden" name="csrf_token" id="csrf_token" value="">
+                    <input type="hidden" name="next" id="next" value="">
+                    <input type="hidden" name="invite" id="invite" value="">
+                    <div class="field-group">
+                        <label for="email">Email address</label>
+                        <input id="email" name="email" type="email" autocomplete="email" required>
+                    </div>
+                    <div class="field-group">
+                        <label for="password">Password</label>
+                        <input id="password" name="password" type="password" autocomplete="current-password" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">Log In</button>
+                </form>
+
+                <div class="auth-meta">
+                    <span>Need an account?</span>
+                    <a id="auth-switch-link" href="/auth/register.html">Create one here</a>
+                </div>
+
+                <section class="demo-access" aria-label="Demo access">
+                    <div class="demo-access-header">
+                        <h2>Demo access</h2>
+                    </div>
+                    <div class="demo-access-list">
+                        <button type="button"
+                                class="btn btn-outline demo-access-btn"
+                                data-demo-login
+                                data-demo-email="john.appleseed@example.com"
+                                data-demo-password="password">
+                            <strong>Customer</strong>
+                            <span>Create an event and request a service</span>
+                        </button>
+                        <button type="button"
+                                class="btn btn-outline demo-access-btn"
+                                data-demo-login
+                                data-demo-email="mia.reyes@salo.test"
+                                data-demo-password="password">
+                            <strong>Provider</strong>
+                            <span>Manage listings and respond to bookings</span>
+                        </button>
+                        <button type="button"
+                                class="btn btn-outline demo-access-btn"
+                                data-demo-login
+                                data-demo-email="admin@salo.test"
+                                data-demo-password="password">
+                            <strong>Admin (Seeded Superadmin)</strong>
+                            <span>Sign in as admin@salo.test to review providers, listings, and admin accounts</span>
+                        </button>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

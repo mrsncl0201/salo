@@ -1,0 +1,225 @@
+@font-face {
+    font-family: 'Runtime';
+    src: url('/assets/fonts/runtime/Runtime-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+:root {
+    --font-brand: 'Runtime', Georgia, serif;
+    --font-heading: 'Fraunces', Georgia, 'Times New Roman', serif;
+    --font-body: 'Figtree', 'DM Sans', system-ui, sans-serif;
+    --wine: #5d2d39;
+    --wine-dark: #442229;
+    --cream: #faf7f2;
+    --white: #ffffff;
+    --text: #302b29;
+    --muted: #534d4a;
+    --border: #eee8e1;
+    --shadow-soft: 0 14px 32px rgba(60, 38, 35, 0.06);
+    --shadow-card: 0 10px 24px rgba(51, 33, 29, 0.07);
+    --scroll-progress: 0;
+    --hero-progress: 0;
+}
+
+img.listing-image {
+    display: block;
+    width: 100%;
+    height: 220px;
+    object-fit: cover;
+}
+
+.listing-image.image-placeholder {
+    height: 220px;
+}
+
+.event-row-content > .listing-image {
+    width: min(100%, 220px);
+    height: 140px;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    object-fit: cover;
+}
+
+.event-service-option > img.listing-image {
+    flex: 0 0 96px;
+    width: 96px;
+    height: 72px;
+    border-radius: 10px;
+}
+
+.event-service-picker-list .image-placeholder {
+    flex: 0 0 96px;
+    width: 96px;
+    height: 72px;
+    border-radius: 10px;
+}
+
+.event-page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.booking-edit-details {
+    margin: 10px 0;
+}
+
+.booking-edit-details summary {
+    cursor: pointer;
+    list-style: none;
+    display: inline-flex;
+}
+
+dialog.confirm-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    z-index: 10000;
+    width: calc(100% - 32px);
+    max-width: 440px;
+    max-height: 90vh;
+    overflow: auto;
+    padding: 26px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--white);
+    color: var(--text);
+    box-shadow: var(--shadow-soft);
+}
+
+dialog.confirm-dialog[open] {
+    animation: confirmModalIn 0.16s ease-out;
+}
+
+@keyframes confirmModalIn {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    dialog.confirm-dialog[open] {
+        animation: none;
+    }
+}
+
+dialog.confirm-dialog::backdrop {
+    background: rgba(48, 18, 26, 0.45);
+    backdrop-filter: blur(2px);
+}
+
+.confirm-dialog-title {
+    font-family: var(--font-body);
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.3;
+    margin: 0 0 8px;
+    color: var(--text);
+}
+
+.confirm-dialog-desc {
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--muted);
+    margin: 0;
+}
+
+.confirm-dialog-actions {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    gap: 10px;
+    margin-top: 22px;
+}
+
+.confirm-dialog-actions .btn {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (max-width: 600px) {
+    .confirm-dialog-actions {
+        flex-direction: column;
+    }
+
+    .confirm-dialog-actions .btn {
+        width: 100%;
+    }
+}
+
+.booking-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: stretch;
+    margin-top: 10px;
+}
+
+.booking-actions-row .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+}
+
+.booking-edit-panel {
+    margin-top: 12px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fffaf7;
+}
+
+.booking-edit-panel[hidden] {
+    display: none;
+}
+
+.image-placeholder {
+    background: linear-gradient(135deg, var(--cream), #f1e7e1);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: var(--font-body);
+    line-height: 1.6;
+    background: var(--cream);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+a {
+    text-decoration: none;
+    color: inherit;
+}
+
+img {
+    max-width: 100%;
+    display: block;
+}
+
+.container {
+    width: min(88%, 1250px);
+    margin: auto;
+}
+

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Salo | Create Account</title>
+
+    <link rel="icon" type="image/svg+xml" href="/assets/images/favicon.svg">
+    <link rel="preload" href="/assets/fonts/runtime/Runtime-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Fraunces:ital,opsz,SOFT,wght@0,9..144,0,500;1,9..144,0,500&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="/assets/css/style.css">
+    <script src="/assets/js/main.js" defer></script>
+    <script src="/assets/js/auth.js" defer></script>
+</head>
+<body>
+    <header>
+        <div class="container">
+            <nav aria-label="Authentication navigation">
+                <a href="/index.html" class="logo">Salo<span>.</span></a>
+                <div class="nav-buttons">
+                    <a href="/auth/login.html" class="btn btn-outline">Log In</a>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <main class="auth-page">
+        <div class="container auth-wrap">
+            <div class="auth-card auth-card-wide">
+                <div class="auth-header">
+                    <h1>Create your account</h1>
+                </div>
+
+                <div id="auth-flash" class="flash-message" hidden></div>
+
+                <form id="register-form" action="/api/auth.php?action=register" method="POST" class="auth-form-grid">
+                    <input type="hidden" name="csrf_token" id="csrf_token" value="">
+                    <input type="hidden" name="next" id="next" value="">
+                    <input type="hidden" name="invite" id="invite" value="">
+                    <div class="field-group">
+                        <label for="first_name">First name</label>
+                        <input id="first_name" name="first_name" type="text" maxlength="100" autocomplete="given-name" required>
+                    </div>
+                    <div class="field-group">
+                        <label for="last_name">Last name</label>
+                        <input id="last_name" name="last_name" type="text" maxlength="100" autocomplete="family-name" required>
+                    </div>
+                    <div class="field-group">
+                        <label for="phone_number">Phone number</label>
+                        <input id="phone_number" name="phone_number" type="tel" maxlength="20" autocomplete="tel">
+                    </div>
+                    <div class="field-group">
+                        <label for="email">Email address</label>
+                        <input id="email" name="email" type="email" maxlength="255" autocomplete="email" required>
+                    </div>
+                    <div class="field-group">
+                        <label for="password">Password</label>
+                        <div class="password-input-wrap">
+                            <input id="password" name="password" type="password" minlength="8"
+                                   title="At least 8 characters."
+                                   autocomplete="new-password" aria-describedby="password-requirements" required>
+                            <button class="password-visibility-toggle" type="button" data-password-toggle
+                                    aria-label="Show password" aria-pressed="false">
+                                <svg class="icon-eye" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                                <svg class="icon-eye-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                                    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                                    <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                                    <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                                    <line x1="2" x2="22" y1="2" y2="22"/>
+                                </svg>
+                            </button>
+                        </div>
+                        <p class="password-length-hint" id="password-requirements" data-password-requirements hidden>At least 8 characters.</p>
+                    </div>
+                    <div class="field-group">
+                        <label for="role">Account type</label>
+                        <select id="role" name="role" required>
+                            <option value="customer">Customer (Plan events)</option>
+                            <option value="provider">Service provider (Offer services)</option>
+                        </select>
+                    </div>
+                    <div class="field-group field-full" data-provider-field hidden>
+                        <label for="business_name">Business name <span class="field-hint">(required for providers)</span></label>
+                        <input id="business_name" name="business_name" type="text" maxlength="150">
+                    </div>
+                    <div class="field-group field-full" data-provider-field hidden>
+                        <label for="business_address">Business location</label>
+                        <input id="business_address" name="business_address" type="text" maxlength="255">
+                    </div>
+                    <div class="field-group field-full" data-provider-field hidden>
+                        <label for="business_description">About your services</label>
+                        <textarea id="business_description" name="business_description" rows="3"></textarea>
+                    </div>
+                    <div class="field-group field-full">
+                        <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+                    </div>
+                </form>
+
+                <div class="auth-meta">
+                    <span>Already have an account?</span>
+                    <a id="auth-switch-link" href="/auth/login.html">Log in</a>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>
