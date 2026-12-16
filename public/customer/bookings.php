@@ -300,7 +300,7 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                     <a class="btn btn-outline" href="bookings.php">Not now</a>
                 </section>
             <?php endif; ?>
-            <div class="dashboard-hero"><div><h2>My Bookings</h2></div><a class="btn btn-primary" href="services.php">Browse services</a></div>
+            <div class="dashboard-hero"><div><h2>My Bookings</h2></div><?php if ($bookings): ?><a class="btn btn-primary" href="services.php">Explore services</a><?php endif; ?></div>
 
             <?php if ($bookings): ?>
                 <div class="panel table-panel">
@@ -504,7 +504,7 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                     </div>
                 </dialog>
             <?php else: ?>
-                <div class="panel empty-state-block"><h3>No bookings yet</h3><p>Once you request an available service, its provider, event date, price, and status will show here.</p><a class="btn btn-primary" href="services.php">Explore services</a></div>
+                <div class="panel empty-state-block"><h3>No bookings yet</h3><p>Once you request an available service, its provider, event date, price, and status will show here.</p><a class="btn btn-subtle" href="services.php">Explore services →</a></div>
             <?php endif; ?>
         </div>
     </main>

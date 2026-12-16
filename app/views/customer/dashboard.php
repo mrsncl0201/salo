@@ -75,7 +75,7 @@
                 </div>
             <?php else: ?>
                 <p class="empty-state">No upcoming events yet. Plan an event to get started.</p>
-                <a class="btn btn-primary" href="/customer/events.php#create-event">Plan your first event</a>
+                <a class="btn btn-subtle" href="/customer/events.php#create-event">Plan your first event →</a>
             <?php endif; ?>
         </section>
 
@@ -120,7 +120,7 @@
                 </div>
             <?php else: ?>
                 <p class="empty-state">No service requests yet. Open one of your events or browse services to send a booking request.</p>
-                <a class="btn btn-outline" href="/customer/events.php">View your events</a>
+                <a class="btn btn-subtle" href="/customer/events.php">View your events →</a>
             <?php endif; ?>
         </section>
     </div>

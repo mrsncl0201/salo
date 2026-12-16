@@ -320,7 +320,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const categories = ['Venues', 'Catering', 'Photography', 'Decor and Styling', 'Music and Entertainment', 'Cakes and Desserts'];
             const eventsHtml = data.upcoming_events.length
                 ? `<div class="event-card-grid editorial-event-grid">${data.upcoming_events.map(renderOwnerEventCard).join('')}</div>`
-                : `<div class="empty-state-block editorial-empty"><p>No events yet. Plan your first one</p><a href="/customer/events.php#create-event" class="btn btn-primary">Plan an event</a></div>`;
+                : `<div class="empty-state-block editorial-empty"><p>No events yet. Plan your first one</p><a href="/customer/events.php#create-event" class="btn btn-subtle">Plan an event →</a></div>`;
             const listingsHtml = data.featured_listings.length
                 ? `<div class="listing-grid home-services-grid editorial-services-grid">${data.featured_listings.map((l) => renderListingCard(l, true)).join('')}</div>`
                 : '<p class="empty-state">Approved provider services will appear here as they become available.</p>';
@@ -477,7 +477,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <div class="panel empty-state-block">
                         <h3>Services are coming soon</h3>
                         <p>Approved provider services will appear here as they become available.</p>
-                        <a class="btn btn-outline" href="/customer/services.php">Browse all services</a>
+                        <a class="btn btn-subtle" href="/customer/services.php">Explore services →</a>
                     </div>
                 `;
             }

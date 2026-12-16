@@ -742,6 +742,24 @@ main,
     transform: translateY(0) scale(0.985);
 }
 
+.btn-subtle {
+    background: rgba(120, 60, 73, 0.05);
+    color: var(--wine);
+    border: 1px solid rgba(120, 60, 73, 0.18);
+    box-shadow: none;
+    padding: 7px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.btn-subtle:hover,
+.btn-subtle:focus-visible {
+    background: rgba(120, 60, 73, 0.1);
+    border-color: rgba(120, 60, 73, 0.34);
+    color: var(--wine-dark);
+    box-shadow: none;
+}
+
 .listing-card,
 .event-card-v2 {
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;

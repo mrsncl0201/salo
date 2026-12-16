@@ -95,7 +95,7 @@ require dirname(__DIR__, 2) . '/includes/layout/header.php';
                         endforeach; ?>
                     </div>
                 <?php else: ?>
-                    <div class="empty-state-block"><h3>No upcoming events to discover</h3><p>Open events and your invitations will appear here.</p><?php if ($user && $user['role'] === 'customer'): ?><a class="btn btn-primary" href="events.php#create-event">Plan an event</a><?php endif; ?></div>
+                    <div class="empty-state-block"><h3>No upcoming events to discover</h3><p>Open events and your invitations will appear here.</p><?php if ($user && $user['role'] === 'customer'): ?><a class="btn btn-subtle" href="events.php#create-event">Plan an event →</a><?php endif; ?></div>
                 <?php endif; ?>
             </section>
         </div>
